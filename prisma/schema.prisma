@@ -1,0 +1,91 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider     = "mongodb"
+  url          = env("DATABASE_URL")
+  relationMode = "prisma"
+}
+
+model User {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  name     String?
+  email    String
+  password String
+  role     Role     @default(USER)
+
+  Board    Board[]
+}
+
+model Comment {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  avatarUrl   String
+  createdAt   DateTime
+  messageType String
+  message     String
+  Task        Task?    @relation(fields: [taskId], references: [id])
+  taskId      String?  @db.ObjectId
+}
+
+model Assignee {
+  id        String  @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  avatarUrl String
+  Task      Task?   @relation(fields: [taskId], references: [id])
+  taskId    String? @db.ObjectId
+}
+
+model Reporter {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  avatarUrl String
+  Task      Task[]
+}
+
+model Task {
+  id          String     @id @default(auto()) @map("_id") @db.ObjectId
+  reporter    Reporter   @relation(fields: [reporterId], references: [id])
+  reporterId  String
+  name        String
+  labels      String[]
+  comments    Comment[]
+  assignee    Assignee[]
+  description String
+  due         DateTime[]
+  priority    String
+  attachments String[]
+  status      String
+
+  @@index([reporterId])
+}
+
+model Column {
+  id      String  @id @default(auto()) @map("_id") @db.ObjectId
+  name    String
+  Board   Board?  @relation(fields: [boardId], references: [id])
+  boardId String? @db.ObjectId
+}
+
+model Board {
+  id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId  String   @db.ObjectId
+  tasks   Json
+  columns Column[]
+  user    User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+enum Role {
+  USER
+  ADMIN
+}

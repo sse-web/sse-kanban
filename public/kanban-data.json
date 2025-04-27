@@ -1,0 +1,78 @@
+{
+  "comments": [
+    {
+      "id": "comment1",
+      "name": "Alice",
+      "avatarUrl": "https://example.com/avatars/alice.png",
+      "createdAt": "2023-10-01T12:00:00Z",
+      "messageType": "text",
+      "message": "This is a comment."
+    },
+    {
+      "id": "comment2",
+      "name": "Bob",
+      "avatarUrl": "https://example.com/avatars/bob.png",
+      "createdAt": "2023-10-02T12:00:00Z",
+      "messageType": "text",
+      "message": "This is another comment."
+    }
+  ],
+  "assignees": [
+    {
+      "id": "assignee1",
+      "name": "Charlie",
+      "avatarUrl": "https://example.com/avatars/charlie.png"
+    },
+    {
+      "id": "assignee2",
+      "name": "Diana",
+      "avatarUrl": "https://example.com/avatars/diana.png"
+    }
+  ],
+  "reporters": [
+    {
+      "id": "reporter1",
+      "name": "Eve",
+      "avatarUrl": "https://example.com/avatars/eve.png"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task1",
+      "userId": "user1",
+      "reporterId": "reporter1",
+      "name": "Task One",
+      "labels": ["urgent", "frontend"],
+      "comments": ["comment1", "comment2"],
+      "assignee": ["assignee1", "assignee2"],
+      "description": "This is the first task description.",
+      "due": ["2023-10-10T00:00:00Z"],
+      "priority": "high",
+      "attachments": ["https://example.com/attachments/file1.png"],
+      "status": "in-progress"
+    }
+  ],
+  "columns": [
+    {
+      "id": "column1",
+      "name": "To Do"
+    },
+    {
+      "id": "column2",
+      "name": "In Progress"
+    },
+    {
+      "id": "column3",
+      "name": "Done"
+    }
+  ],
+  "boards": [
+    {
+      "id": "board1",
+      "tasks": {
+        "task1": "Task One"
+      },
+      "columns": ["column1", "column2", "column3"]
+    }
+  ]
+}
