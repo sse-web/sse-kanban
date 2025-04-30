@@ -14,5 +14,19 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "SSE Kanban",
-  description: "SSE Kanban BY SSE Universe",
+  description: "SSE Kanban | SSE Universe",
 };
+
+export default function RootLayout({
+  children,
+}: Readonly<React.PropsWithChildren>) {
+  return (
+    <html lang="en">
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      >
+        {children}
+      </body>
+    </html>
+  );
+}

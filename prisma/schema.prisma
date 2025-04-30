@@ -6,7 +6,6 @@
 
 generator client {
   provider = "prisma-client-js"
-  output   = "../generated/prisma"
 }
 
 datasource db {
@@ -20,9 +19,12 @@ model User {
   name     String?
   email    String
   password String
-  role     Role     @default(USER)
+  role     Role     @default(user)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 
   Board    Board[]
+  @@unique([email])
 }
 
 model Comment {
@@ -34,6 +36,7 @@ model Comment {
   message     String
   Task        Task?    @relation(fields: [taskId], references: [id])
   taskId      String?  @db.ObjectId
+  updatedAt              DateTime            @updatedAt
 }
 
 model Assignee {
@@ -42,6 +45,8 @@ model Assignee {
   avatarUrl String
   Task      Task?   @relation(fields: [taskId], references: [id])
   taskId    String? @db.ObjectId
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 }
 
 model Reporter {
@@ -49,12 +54,14 @@ model Reporter {
   name      String
   avatarUrl String
   Task      Task[]
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 }
 
 model Task {
   id          String     @id @default(auto()) @map("_id") @db.ObjectId
   reporter    Reporter   @relation(fields: [reporterId], references: [id])
-  reporterId  String
+  reporterId  String     @db.ObjectId
   name        String
   labels      String[]
   comments    Comment[]
@@ -64,6 +71,11 @@ model Task {
   priority    String
   attachments String[]
   status      String
+  columnId    String   @db.ObjectId
+  column      Column   @relation(fields: [columnId], references: [id])
+  order       Int
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 
   @@index([reporterId])
 }
@@ -73,6 +85,10 @@ model Column {
   name    String
   Board   Board?  @relation(fields: [boardId], references: [id])
   boardId String? @db.ObjectId
+  tasks   Task[]
+  order   Int
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 }
 
 model Board {
@@ -81,11 +97,13 @@ model Board {
   tasks   Json
   columns Column[]
   user    User     @relation(fields: [userId], references: [id])
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 
   @@index([userId])
 }
 
 enum Role {
-  USER
-  ADMIN
+  user
+  admin
 }
