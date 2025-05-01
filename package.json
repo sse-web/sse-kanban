@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "postinstall": "prisma generate",
     "generate": "prisma generate",
     "studio": "prisma studio",
     "migrate": "prisma migrate dev"
@@ -25,7 +26,9 @@
     "framer-motion": "^12.9.2",
     "next": "15.3.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.56.1",
+    "react-lazy-load-image-component": "^1.6.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
