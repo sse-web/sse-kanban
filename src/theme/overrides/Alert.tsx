@@ -1,6 +1,5 @@
 import { Theme } from '@mui/material/styles';
 import { AlertProps } from '@mui/material';
-//
 import { ErrorIcon, InfoIcon, SuccessIcon, WarningIcon } from './CustomIcons';
 
 // ----------------------------------------------------------------------

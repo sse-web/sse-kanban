@@ -83,19 +83,23 @@ model Task {
 model Column {
   id      String  @id @default(auto()) @map("_id") @db.ObjectId
   name    String
-  Board   Board?  @relation(fields: [boardId], references: [id])
-  boardId String? @db.ObjectId
+  Board   Board  @relation(fields: [boardId], references: [id])
+  boardId String @db.ObjectId
   tasks   Task[]
   order   Int
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
+
+  @@index([id])
 }
 
 model Board {
   id      String   @id @default(auto()) @map("_id") @db.ObjectId
   userId  String   @db.ObjectId
   tasks   Json
-  columns Column[]
+  name    String
+  columnsIds Column[]
+  column     String[]  @db.ObjectId
   user    User     @relation(fields: [userId], references: [id])
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt

@@ -27,7 +27,12 @@ export function loggerData(action?: string, value?: unknown) {
  *************************************** */
 export async function GET(request: NextRequest) {
   try {
-    return await getUserBoards(request);
+    const { userId } = await request.json();
+
+    const boards = await prisma.board.findMany({ where: { userId } });
+
+    loggerData("get-boards", boards);
+    return response({ boards }, STATUS.OK);
   } catch (error) {
     return handleError("Kanban - Get request", error);
   }
@@ -41,7 +46,6 @@ async function getUserBoards(req: NextRequest) {
 
   const boards = await prisma.board.findMany({
     where: { userId: userId },
-    include: { columns: true, tasks: true },
   });
 
   loggerData("get-user-boards", boards);

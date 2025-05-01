@@ -1,5 +1,4 @@
 import { alpha, Theme } from '@mui/material/styles';
-//
 import { StarIcon } from './CustomIcons';
 
 // ----------------------------------------------------------------------
