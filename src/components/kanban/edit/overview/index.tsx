@@ -1,6 +1,6 @@
-import { IKanbanTask } from "@/types";
+import type { IKanbanTask } from "@/types";
 import { useAutoSave } from "@/hooks/autoSave";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch } from "@/store";
 import { updateTask } from "@/store/slice/kanban";
 import { useDateRangePicker } from "@/components/others/date-picker";
@@ -17,32 +17,19 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
   const dispatch = useDispatch();
   const [focused, setFocused] = useState(false);
 
-  // ----------------------------------------------------------------------
-  // 1. Memoize initial state including ALL fields
-  // ----------------------------------------------------------------------
   const initialValues = useMemo(
     () => ({
       name: data.name,
-      dueDate: data.due.map((d) => new Date(d)),
+      dueDate: (data.due || []).map((d) => new Date(d)),
       description: data.description,
       priority: data.priority,
-      labels: data.labels,
-      attachments: data.attachments,
+      labels: data.labels || [],
+      attachments: data.attachments || [],
     }),
-    [
-      data.id,
-      data.name,
-      data.due,
-      data.description,
-      data.priority,
-      data.labels,
-      data.attachments,
-    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.id]
   );
 
-  // ----------------------------------------------------------------------
-  // 2. Handle Auto Save Logic
-  // ----------------------------------------------------------------------
   const handleAutoSave = useCallback(
     async (updatedData: typeof initialValues) => {
       try {
@@ -54,38 +41,41 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
               ...updatedData,
               dueDate: updatedData.dueDate,
             },
-          }),
+          })
         );
       } catch (err) {
-        console.log("Auto-save failed", err);
+        console.error("Auto-save failed", err);
       }
     },
-    [dispatch, data.id, data.columnId],
+    [dispatch, data.id, data.columnId]
   );
 
-  const [taskData, setTaskData] = useAutoSave(
-    initialValues,
-    // () => console.log("test"),
-    handleAutoSave,
-    {
-      delay: 3000,
-    },
-  );
+  const [taskData, setTaskData] = useAutoSave(initialValues, handleAutoSave, {
+    delay: 800,
+  });
 
-  // 3. Handlers
-  const handleChange = (field: keyof typeof initialValues, value: any) => {
+  const handleChange = <K extends keyof typeof initialValues>(
+    field: K,
+    value: (typeof initialValues)[K]
+  ) => {
     setTaskData((prev) => ({ ...prev, [field]: value }));
   };
 
   const dateProps = useDateRangePicker(
     taskData.dueDate[0],
-    taskData.dueDate[1],
+    taskData.dueDate[1]
   );
 
+  const dateMountedRef = useRef(false);
   useEffect(() => {
-    if (!dateProps.isError) {
+    if (!dateMountedRef.current) {
+      dateMountedRef.current = true;
+      return;
+    }
+    if (!dateProps.isError && dateProps.startDate && dateProps.endDate) {
       handleChange("dueDate", [dateProps.startDate, dateProps.endDate]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateProps.isError, dateProps.startDate, dateProps.endDate]);
 
   return (
@@ -109,7 +99,7 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
         </div>
 
         <ReporterSection reporter={data.reporter} />
-        <AssigneeSection assignees={data.assignee} />
+        <AssigneeSection taskId={data.id} assignees={data.assignee} />
         <LabelsSection
           labels={taskData.labels}
           onChange={(newLabels) => handleChange("labels", newLabels)}

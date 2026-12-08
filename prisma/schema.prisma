@@ -151,10 +151,25 @@ model Task {
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   taskLikes TaskLike[]
+  subtasks  Subtask[]
 
   @@index([columnId, position])
   @@index([reporterId])
   @@map("task")
+}
+
+model Subtask {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  title     String
+  completed Boolean  @default(false)
+  position  Int      @default(0)
+  taskId    String   @db.ObjectId
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([taskId, position])
+  @@map("subtask")
 }
 
 model TaskLike {

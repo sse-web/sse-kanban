@@ -15,6 +15,7 @@ async function main() {
       prisma.taskLike.deleteMany({}),
       prisma.taskAssignee.deleteMany({}),
       prisma.comment.deleteMany({}),
+      prisma.subtask.deleteMany({}),
       prisma.task.deleteMany({}),
       prisma.column.deleteMany({}),
       prisma.topic.deleteMany({}),

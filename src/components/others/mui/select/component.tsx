@@ -37,16 +37,14 @@ export default function MuiSelect({
             opacity: 1,
             transform: "none",
             transition:
-              "opacity 285ms cubic-bezier(0.4, 0, 0.2, 1), transform 190ms cubic-bezier(0.4, 0, 0.2, 1)",
-            top: "54px",
-            // left: `${popoverPosition.left}px`,
-            // transformOrigin: "117.225px 0px",
-            left: `${position.left - 45}px`,
+              "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 160ms cubic-bezier(0.4, 0, 0.2, 1)",
+            top: `${position.top}px`,
+            left: `${position.left}px`,
+            minWidth: "160px",
             transformOrigin: position.transformOrigin,
           } as React.CSSProperties
         }
       >
-        <span className="css-bp7ksl"></span>
         <ul
           className="MuiList-root MuiList-padding css-1wduhak"
           role="menu"
@@ -58,14 +56,13 @@ export default function MuiSelect({
             return (
               <li
                 key={opt.id}
-                className={`MuiButtonBase-root MuiMenuItem-root MuiMenuItem-gutters MuiMenuItem-root MuiMenuItem-gutters ${
+                className={`MuiButtonBase-root MuiMenuItem-root MuiMenuItem-gutters ${
                   isSelected ? "Mui-selected" : ""
                 } css-pt06ri`}
                 tabIndex={isSelected ? 0 : -1}
                 role="menuitem"
                 onClick={() => handleOptionClick(opt.id)}
               >
-                {/* To do */}
                 {opt.label}
                 <span className="MuiTouchRipple-root css-4mb1j7"></span>
               </li>

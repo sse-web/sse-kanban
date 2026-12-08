@@ -2,10 +2,16 @@ import type { IKanbanColumn } from "@/types";
 import { Draggable, Droppable } from "@hello-pangea/dnd";
 import KanbanColumnInput from "./input";
 import Task from "../task";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useClickAnyWhere } from "@/hooks/useClickAnyWhere";
 import { useDispatch } from "@/store";
-import { addTask, clearColumn, deleteColumn } from "@/store/slice/kanban";
+import {
+  addTask,
+  clearColumn,
+  deleteColumn,
+  updateColumn,
+} from "@/store/slice/kanban";
 import KanbanColumnMenu from "./menu";
 
 interface ColumnsProps {
@@ -33,11 +39,17 @@ export default function Columns({
     left: number;
   } | null>(null);
 
-  // Ref
   const addTaskRef = useRef<HTMLDivElement | null>(null);
+  const addTaskInputRef = useRef<HTMLInputElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const dispatch = useDispatch();
+
+  useEffect(() => {
+    if (isAddingTask) {
+      requestAnimationFrame(() => addTaskInputRef.current?.focus());
+    }
+  }, [isAddingTask]);
 
   const handleRename = () => {
     setOpenMenu(false);
@@ -45,7 +57,11 @@ export default function Columns({
   };
 
   const handleUpdateColumnTitle = (newTitle: string) => {
-    // dispatch(updateColumn({ columnId: column.id, name: newTitle }));
+    const cleaned = newTitle.trim();
+    if (cleaned && cleaned !== column.title) {
+      dispatch(updateColumn({ columnId: column.id, title: cleaned }));
+      toast.success(`Renamed column to "${cleaned}"`);
+    }
     setIsRenaming(false);
   };
 
@@ -56,23 +72,23 @@ export default function Columns({
   const handleClear = () => {
     setOpenMenu(false);
     dispatch(clearColumn(column.id));
+    toast.success(`Cleared "${column.title}"`);
   };
 
   const handleDelete = () => {
     setOpenMenu(false);
     dispatch(deleteColumn(column.id));
+    toast.success(`Deleted "${column.title}"`);
   };
 
   useClickAnyWhere((event) => {
     if (!isAddingTask) return;
-
     if (
       addTaskRef.current &&
       addTaskRef.current.contains(event.target as Node)
     ) {
       return;
     }
-
     cancel();
   });
 
@@ -89,7 +105,9 @@ export default function Columns({
     }
 
     if (e.key === "Enter") {
+      e.preventDefault();
       const title = valueAddTask.trim();
+      if (!title) return;
       dispatch(addTask({ columnId: column.id, name: title }));
       cancel();
     }
@@ -126,6 +144,7 @@ export default function Columns({
                 className="MuiButtonBase-root MuiIconButton-root MuiIconButton-colorInherit MuiIconButton-sizeSmall css-xliy90"
                 tabIndex={0}
                 type="button"
+                title="Add task"
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenAdd();
@@ -133,11 +152,9 @@ export default function Columns({
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  xmlnsXlink="http://www.w3.org/1999/xlink"
                   aria-hidden="true"
                   role="img"
                   className="iconify iconify--solar minimal__iconify__root css-eadae1"
-                  id="_r_15_"
                   width="1em"
                   height="1em"
                   viewBox="0 0 24 24"
@@ -156,27 +173,27 @@ export default function Columns({
                 className="MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall css-vbw9s8"
                 tabIndex={0}
                 type="button"
+                title="Column options"
                 onClick={(e) => {
                   e.stopPropagation();
-
                   const rect = menuButtonRef.current?.getBoundingClientRect();
                   if (!rect) return;
 
-                  setMenuPosition({
-                    top: rect.bottom + 4 + window.screenY,
-                    left: rect.left + window.screenX - 120,
-                  });
-
+                  const menuWidth = 156;
+                  const top = Math.min(rect.bottom + 6, window.innerHeight - 160);
+                  const left = Math.max(
+                    8,
+                    Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)
+                  );
+                  setMenuPosition({ top, left });
                   setOpenMenu(true);
                 }}
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  xmlnsXlink="http://www.w3.org/1999/xlink"
                   aria-hidden="true"
                   role="img"
                   className="iconify iconify--solar minimal__iconify__root css-eadae1"
-                  id="_r_17_"
                   width="1em"
                   height="1em"
                   viewBox="0 0 24 24"
@@ -197,14 +214,13 @@ export default function Columns({
                 className="MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall css-1o5odks"
                 tabIndex={0}
                 type="button"
+                title="Drag column"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  xmlnsXlink="http://www.w3.org/1999/xlink"
                   aria-hidden="true"
                   role="img"
                   className="iconify iconify--custom minimal__iconify__root css-eadae1"
-                  id="_r_19_"
                   width="1em"
                   height="1em"
                   viewBox="0 0 24 24"
@@ -250,10 +266,12 @@ export default function Columns({
                     }`}
                   >
                     <input
+                      ref={addTaskInputRef}
                       id={column.title}
-                      placeholder="Untitled"
+                      placeholder="Task title..."
                       className="MuiInputBase-input css-1q1t8b5"
                       type="text"
+                      value={valueAddTask}
                       onChange={(e) => setValueAddTask(e.target.value)}
                       onFocus={() => setAddTaskFocused(true)}
                       onBlur={() => setAddTaskFocused(false)}
@@ -278,7 +296,6 @@ export default function Columns({
                   {column.tasks.map((task, index) => (
                     <Task key={task.id} index={index} task={task} />
                   ))}
-
                   {columnProvided.placeholder}
                 </ul>
               )}

@@ -10,14 +10,15 @@ export async function GET(req: NextRequest) {
 
   const taskId = req.nextUrl.searchParams.get("taskId");
   if (!taskId) {
-    return NextResponse.json({ liked: false });
+    return NextResponse.json({ liked: false, likeCount: 0 });
   }
 
-  const isLiked = await db.taskLike.findFirst({
-    where: { taskId, userId: session.user.id },
-  });
+  const [existing, likeCount] = await Promise.all([
+    db.taskLike.findFirst({ where: { taskId, userId: session.user.id } }),
+    db.taskLike.count({ where: { taskId } }),
+  ]);
 
-  return NextResponse.json({ liked: Boolean(isLiked) });
+  return NextResponse.json({ liked: Boolean(existing), likeCount });
 }
 
 export async function POST(req: NextRequest) {
@@ -35,14 +36,17 @@ export async function POST(req: NextRequest) {
     where: { taskId, userId: session.user.id },
   });
 
+  let liked = false;
   if (existingLike) {
     await db.taskLike.delete({ where: { id: existingLike.id } });
-    return NextResponse.json({ liked: false });
+    liked = false;
+  } else {
+    await db.taskLike.create({
+      data: { taskId, userId: session.user.id },
+    });
+    liked = true;
   }
 
-  await db.taskLike.create({
-    data: { taskId, userId: session.user.id },
-  });
-
-  return NextResponse.json({ liked: true });
+  const likeCount = await db.taskLike.count({ where: { taskId } });
+  return NextResponse.json({ liked, likeCount });
 }

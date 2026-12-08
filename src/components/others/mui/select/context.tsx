@@ -31,12 +31,21 @@ export const GlobalSelectProvider = ({ children }: React.PropsWithChildren) => {
   const openSelect = React.useCallback<IGlobalSelectContext["openSelect"]>(
     ({ trigger, options, selectedValue, onSelect }) => {
       const rect = trigger.getBoundingClientRect();
-      const originX = rect.width / 2;
+      const menuWidth = 180;
+      const estimatedHeight = Math.min(options.length * 42 + 16, 280);
+      const top = Math.max(
+        8,
+        Math.min(rect.bottom + 6, window.innerHeight - estimatedHeight - 8)
+      );
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - menuWidth - 8)
+      );
 
       setPosition({
-        top: rect.bottom + window.scrollY,
-        left: rect.left + window.scrollX,
-        transformOrigin: `${originX}px 0px`,
+        top,
+        left,
+        transformOrigin: "top left",
       });
 
       triggerRef.current = trigger;
@@ -52,7 +61,6 @@ export const GlobalSelectProvider = ({ children }: React.PropsWithChildren) => {
     if (onSelectRef.current) {
       onSelectRef.current(val);
     }
-
     closeSelect();
   };
 

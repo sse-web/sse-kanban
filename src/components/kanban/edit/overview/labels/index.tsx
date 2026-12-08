@@ -27,7 +27,11 @@ const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
       onChange(updatedLabels);
     } else if (
       trimmedValue !== labels[editingIndex] &&
-      !labels.some((lbl, idx) => idx !== editingIndex && lbl === trimmedValue)
+      !labels.some(
+        (lbl, idx) =>
+          idx !== editingIndex &&
+          lbl.toLowerCase() === trimmedValue.toLowerCase()
+      )
     ) {
       updatedLabels[editingIndex] = trimmedValue;
       onChange(updatedLabels);
@@ -36,89 +40,141 @@ const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
     setEditingIndex(-1);
   };
 
-  const handleAddNew = () => {
-    const trimmedLabel = newLabel.trim();
+  const handleRemoveLabel = (index: number) => {
+    const updatedLabels = labels.filter((_, idx) => idx !== index);
+    onChange(updatedLabels);
+    if (editingIndex === index) setEditingIndex(-1);
+  };
 
-    if (trimmedLabel) {
-      if (!labels.includes(trimmedLabel)) {
-        onChange([...labels, newLabel]);
+  const handleAddNew = () => {
+    const parts = newLabel
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    if (parts.length > 0) {
+      const next = [...labels];
+      let changed = false;
+      for (const item of parts) {
+        if (!next.some((l) => l.toLowerCase() === item.toLowerCase())) {
+          next.push(item);
+          changed = true;
+        }
       }
+      if (changed) onChange(next);
       setNewLabel("");
     }
   };
 
   const handleKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
-    action: "edit" | "add",
+    action: "edit" | "add"
   ) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" || (action === "add" && e.key === ",")) {
+      e.preventDefault();
       if (action === "edit") handleSaveEdit();
       if (action === "add") handleAddNew();
+    } else if (e.key === "Escape") {
+      if (action === "edit") setEditingIndex(-1);
+      if (action === "add") setNewLabel("");
+    } else if (
+      action === "add" &&
+      e.key === "Backspace" &&
+      newLabel === "" &&
+      labels.length > 0
+    ) {
+      handleRemoveLabel(labels.length - 1);
     }
   };
 
   return (
     <div className="MuiBox-root css-k008qs">
       <span className="css-bhf8v5">Labels</span>
-      {labels.length > 0 && (
-        <div className="MuiBox-root css-1jfvutk">
-          {labels.map((label, index) => {
-            const isEditing = editingIndex === index;
+      <div className="MuiBox-root css-1jfvutk">
+        {labels.map((label, index) => {
+          const isEditing = editingIndex === index;
 
-            return (
-              <div
-                key={index}
-                onClick={() => !isEditing && handleStartEdit(index, label)}
-                className="MuiChip-root MuiChip-soft MuiChip-sizeSmall MuiChip-colorInfo css-1gyk2mf"
-              >
-                <span className="MuiChip-label MuiChip-labelSmall css-1wc8lf5">
-                  {isEditing ? (
-                    <AutoResizingInput
-                      id={index}
-                      autoFocus
-                      value={editValue}
-                      onChange={setEditValue}
-                      onBlur={handleSaveEdit}
-                      onKeyDown={(e) => handleKeyDown(e, "edit")}
-                    />
-                  ) : (
-                    label
-                  )}
-                </span>
-              </div>
-            );
-          })}
+          return (
+            <div
+              key={`${label}-${index}`}
+              onClick={() => !isEditing && handleStartEdit(index, label)}
+              className="MuiChip-root MuiChip-soft MuiChip-sizeSmall MuiChip-colorInfo css-1gyk2mf"
+              style={{ gap: "4px", paddingRight: isEditing ? undefined : "6px" }}
+            >
+              <span className="MuiChip-label MuiChip-labelSmall css-1wc8lf5">
+                {isEditing ? (
+                  <AutoResizingInput
+                    id={index}
+                    autoFocus
+                    value={editValue}
+                    onChange={setEditValue}
+                    onBlur={handleSaveEdit}
+                    onKeyDown={(e) => handleKeyDown(e, "edit")}
+                  />
+                ) : (
+                  label
+                )}
+              </span>
+              {!isEditing && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRemoveLabel(index);
+                  }}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "inherit",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: "0 2px",
+                    fontSize: "13px",
+                    lineHeight: 1,
+                    opacity: 0.72,
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          );
+        })}
 
-          <div
-            className="MuiChip-root MuiChip-soft MuiChip-sizeSmall css-1gyk2mf"
-            style={
-              newLabel.length > 0
-                ? { cursor: "text" }
-                : {
-                    backgroundColor: "transparent",
-                    border: "1px dashed rgba(145, 158, 171, 0.32)",
-                  }
-            }
-          >
-            <span className="MuiChip-label MuiChip-labelSmall css-1wc8lf5">
-              <AutoResizingInput
-                id={"add"}
-                placeholder="+ Add"
-                value={newLabel}
-                onChange={setNewLabel}
-                onBlur={handleAddNew}
-                onKeyDown={(e) => handleKeyDown(e, "add")}
-                textColor={
-                  newLabel.length > 0
-                    ? "inherit"
-                    : "var(--palette-text-secondary)"
-                } // Use variable or gray color
-                minWidth="45px" // Ensures "+ Add" is visible when empty
-              />
-            </span>
-          </div>
+        {/* Always-visible inline box to type & press Enter to create a new label pill */}
+        <div
+          className="MuiChip-root MuiChip-soft MuiChip-sizeSmall MuiChip-colorInfo css-1gyk2mf"
+          style={
+            newLabel.length > 0
+              ? { cursor: "text" }
+              : {
+                  backgroundColor: "transparent",
+                  border: "1px dashed rgba(145, 158, 171, 0.42)",
+                  cursor: "text",
+                }
+          }
+        >
+          <span className="MuiChip-label MuiChip-labelSmall css-1wc8lf5">
+            <AutoResizingInput
+              id="add-label"
+              placeholder="+ Add label"
+              value={newLabel}
+              onChange={setNewLabel}
+              onBlur={handleAddNew}
+              onKeyDown={(e) => handleKeyDown(e, "add")}
+              textColor={
+                newLabel.length > 0
+                  ? "inherit"
+                  : "var(--palette-text-secondary)"
+              }
+              minWidth="74px"
+            />
+          </span>
         </div>
-      )}
+      </div>
     </div>
   );
 };

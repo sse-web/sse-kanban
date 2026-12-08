@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 
 export type IKanbanState = {
   isLoading: boolean;
@@ -8,27 +8,48 @@ export type IKanbanState = {
   currentTask: IKanbanTask | null;
 };
 
-export type IKanbanBoard = Prisma.BoardGetPayload<{
+export type IKanbanSubtask = Prisma.SubtaskGetPayload<{}>;
+
+export type IKanbanTask = Prisma.TaskGetPayload<{
   omit: {
-    userId: true;
-    organizationId: true;
+    reporterId: true;
+    columnId: false;
   };
   include: {
-    user: {
+    reporter: {
       omit: {
         emailVerified: true;
         twoFactorEnabled: true;
         displayUsername: true;
+        email: true;
         username: true;
         createdAt: true;
         updatedAt: true;
       };
     };
-    organization: true;
-    topic: {
+    assignee: {
+      omit: {
+        id: false;
+        taskId: true;
+        userId: true;
+      };
+      include: {
+        user: {
+          omit: {
+            emailVerified: true;
+            twoFactorEnabled: true;
+            displayUsername: true;
+            email: true;
+            username: true;
+            createdAt: true;
+            updatedAt: true;
+          };
+        };
+      };
+    };
+    comments: {
       omit: {
         userId: true;
-        boardId: true;
       };
       include: {
         user: {
@@ -41,69 +62,75 @@ export type IKanbanBoard = Prisma.BoardGetPayload<{
             updatedAt: true;
           };
         };
-        columns: {
-          omit: { topicId: true };
+      };
+    };
+    subtasks: true;
+    _count: {
+      select: { taskLikes: true };
+    };
+  };
+}>;
+
+export type IKanbanColumn = Prisma.ColumnGetPayload<{
+  omit: { topicId: true };
+  include: {
+    tasks: {
+      omit: {
+        reporterId: true;
+        columnId: false;
+      };
+      include: {
+        reporter: {
+          omit: {
+            emailVerified: true;
+            twoFactorEnabled: true;
+            displayUsername: true;
+            email: true;
+            username: true;
+            createdAt: true;
+            updatedAt: true;
+          };
+        };
+        assignee: {
+          omit: {
+            id: false;
+            taskId: true;
+            userId: true;
+          };
           include: {
-            tasks: {
+            user: {
               omit: {
-                reporterId: true;
-                columnId: true;
-              };
-              include: {
-                reporter: {
-                  omit: {
-                    emailVerified: true;
-                    twoFactorEnabled: true;
-                    displayUsername: true;
-                    email: true;
-                    username: true;
-                    createdAt: true;
-                    updatedAt: true;
-                  };
-                };
-                assignee: {
-                  omit: {
-                    id: false;
-                    taskId: true;
-                    userId: true;
-                  };
-                  include: {
-                    user: {
-                      omit: {
-                        emailVerified: true;
-                        twoFactorEnabled: true;
-                        displayUsername: true;
-                        email: true;
-                        username: true;
-                        createdAt: true;
-                        updatedAt: true;
-                      };
-                    };
-                  };
-                };
-                comments: {
-                  omit: {
-                    userId: true;
-                    taskId: true;
-                    updatedAt: true;
-                  };
-                  include: {
-                    user: {
-                      omit: {
-                        id: true;
-                        emailVerified: true;
-                        twoFactorEnabled: true;
-                        displayUsername: true;
-                        username: true;
-                        createdAt: true;
-                        updatedAt: true;
-                      };
-                    };
-                  };
-                };
+                emailVerified: true;
+                twoFactorEnabled: true;
+                displayUsername: true;
+                email: true;
+                username: true;
+                createdAt: true;
+                updatedAt: true;
               };
             };
           };
+        };
+        comments: {
+          omit: {
+            userId: true;
+          };
+          include: {
+            user: {
+              omit: {
+                emailVerified: true;
+                twoFactorEnabled: true;
+                displayUsername: true;
+                username: true;
+                createdAt: true;
+                updatedAt: true;
+              };
+            };
+          };
+        };
+        subtasks: true;
+        _count: {
+          select: { taskLikes: true };
         };
       };
     };
@@ -183,7 +210,7 @@ export type IKanbanTopic = Prisma.TopicGetPayload<{
                 };
               };
             };
-
+            subtasks: true;
             _count: {
               select: { taskLikes: true };
             };
@@ -194,112 +221,27 @@ export type IKanbanTopic = Prisma.TopicGetPayload<{
   };
 }>;
 
-export type IKanbanColumn = Prisma.ColumnGetPayload<{
-  omit: { topicId: true };
-  include: {
-    tasks: {
-      omit: {
-        reporterId: true;
-        columnId: false;
-      };
-      include: {
-        reporter: {
-          omit: {
-            emailVerified: true;
-            twoFactorEnabled: true;
-            displayUsername: true;
-            email: true;
-            username: true;
-            createdAt: true;
-            updatedAt: true;
-          };
-        };
-        assignee: {
-          omit: {
-            id: false;
-            taskId: true;
-            userId: true;
-          };
-          include: {
-            user: {
-              omit: {
-                emailVerified: true;
-                twoFactorEnabled: true;
-                displayUsername: true;
-                email: true;
-                username: true;
-                createdAt: true;
-                updatedAt: true;
-              };
-            };
-          };
-        };
-        comments: {
-          omit: {
-            userId: true;
-          };
-          include: {
-            user: {
-              omit: {
-                emailVerified: true;
-                twoFactorEnabled: true;
-                displayUsername: true;
-                username: true;
-                createdAt: true;
-                updatedAt: true;
-              };
-            };
-          };
-        };
-
-        _count: {
-          select: { taskLikes: true };
-        };
-      };
-    };
-  };
-}>;
-
-export type IKanbanTask = Prisma.TaskGetPayload<{
+export type IKanbanBoard = Prisma.BoardGetPayload<{
   omit: {
-    reporterId: true;
-    columnId: false;
+    userId: true;
+    organizationId: true;
   };
   include: {
-    reporter: {
+    user: {
       omit: {
         emailVerified: true;
         twoFactorEnabled: true;
         displayUsername: true;
-        email: true;
         username: true;
         createdAt: true;
         updatedAt: true;
       };
     };
-    assignee: {
-      omit: {
-        id: false;
-        taskId: true;
-        userId: true;
-      };
-      include: {
-        user: {
-          omit: {
-            emailVerified: true;
-            twoFactorEnabled: true;
-            displayUsername: true;
-            email: true;
-            username: true;
-            createdAt: true;
-            updatedAt: true;
-          };
-        };
-      };
-    };
-    comments: {
+    organization: true;
+    topic: {
       omit: {
         userId: true;
+        boardId: true;
       };
       include: {
         user: {
@@ -312,11 +254,75 @@ export type IKanbanTask = Prisma.TaskGetPayload<{
             updatedAt: true;
           };
         };
+        columns: {
+          omit: { topicId: true };
+          include: {
+            tasks: {
+              omit: {
+                reporterId: true;
+                columnId: false;
+              };
+              include: {
+                reporter: {
+                  omit: {
+                    emailVerified: true;
+                    twoFactorEnabled: true;
+                    displayUsername: true;
+                    email: true;
+                    username: true;
+                    createdAt: true;
+                    updatedAt: true;
+                  };
+                };
+                assignee: {
+                  omit: {
+                    id: false;
+                    taskId: true;
+                    userId: true;
+                  };
+                  include: {
+                    user: {
+                      omit: {
+                        emailVerified: true;
+                        twoFactorEnabled: true;
+                        displayUsername: true;
+                        email: true;
+                        username: true;
+                        createdAt: true;
+                        updatedAt: true;
+                      };
+                    };
+                  };
+                };
+                comments: {
+                  omit: {
+                    userId: true;
+                    taskId: true;
+                    updatedAt: true;
+                  };
+                  include: {
+                    user: {
+                      omit: {
+                        id: true;
+                        emailVerified: true;
+                        twoFactorEnabled: true;
+                        displayUsername: true;
+                        username: true;
+                        createdAt: true;
+                        updatedAt: true;
+                      };
+                    };
+                  };
+                };
+                subtasks: true;
+                _count: {
+                  select: { taskLikes: true };
+                };
+              };
+            };
+          };
+        };
       };
-    };
-
-    _count: {
-      select: { taskLikes: true };
     };
   };
 }>;

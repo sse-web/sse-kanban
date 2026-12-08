@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -9,30 +10,25 @@ export async function POST(req: NextRequest) {
   }
 
   const { columnId, name } = await req.json();
-  if (!columnId || !name) {
+  if (!columnId || !name?.trim()) {
     return NextResponse.json({ message: "Missing fields" }, { status: 400 });
   }
 
   const now = new Date();
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
-
   const due = [now.toISOString(), tomorrow.toISOString()];
 
   try {
     const task = await db.$transaction(async (tx) => {
       await tx.task.updateMany({
         where: { columnId },
-        data: {
-          position: {
-            increment: 1,
-          },
-        },
+        data: { position: { increment: 1 } },
       });
 
       return tx.task.create({
         data: {
-          name,
+          name: name.trim(),
           columnId,
           reporterId: session.user.id,
           completed: false,
@@ -42,66 +38,14 @@ export async function POST(req: NextRequest) {
           due,
           position: 0,
         },
-        omit: {
-          reporterId: true,
-          columnId: true,
-        },
-        include: {
-          reporter: {
-            omit: {
-              emailVerified: true,
-              twoFactorEnabled: true,
-              displayUsername: true,
-              email: true,
-              username: true,
-              createdAt: true,
-              updatedAt: true,
-            },
-          },
-          assignee: {
-            omit: {
-              id: false,
-              taskId: true,
-              userId: true,
-            },
-            include: {
-              user: {
-                omit: {
-                  emailVerified: true,
-                  twoFactorEnabled: true,
-                  displayUsername: true,
-                  email: true,
-                  username: true,
-                  createdAt: true,
-                  updatedAt: true,
-                },
-              },
-            },
-          },
-          comments: {
-            include: {
-              user: {
-                omit: {
-                  emailVerified: true,
-                  twoFactorEnabled: true,
-                  displayUsername: true,
-                  username: true,
-                  createdAt: true,
-                  updatedAt: true,
-                },
-              },
-            },
-          },
-
-          _count: {
-            select: { taskLikes: true },
-          },
-        },
+        omit: TASK_OMIT,
+        include: TASK_INCLUDE,
       });
     });
 
     return NextResponse.json({ task });
   } catch (error) {
+    console.error("Failed to create task:", error);
     return NextResponse.json(
       { message: "Failed to create task" },
       { status: 500 }

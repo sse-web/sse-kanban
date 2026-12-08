@@ -16,6 +16,9 @@ export default function KanbanHeaderTabs({ tab, setTab }: Props) {
 
   const [indicator, setIndicator] = useState({ left: 0, width: 0 });
 
+  const subtasksCount = currentTask?.subtasks?.length || 0;
+  const commentsCount = currentTask?.comments?.length || 0;
+
   const updateIndicator = () => {
     let activeTab: HTMLButtonElement | null = null;
     if (tab === "overview") activeTab = overviewRef.current;
@@ -34,7 +37,7 @@ export default function KanbanHeaderTabs({ tab, setTab }: Props) {
     updateIndicator();
     window.addEventListener("resize", updateIndicator);
     return () => window.removeEventListener("resize", updateIndicator);
-  }, [tab]);
+  }, [tab, subtasksCount, commentsCount]);
 
   if (!currentTask) return null;
 
@@ -55,6 +58,7 @@ export default function KanbanHeaderTabs({ tab, setTab }: Props) {
           className="MuiTabs-list MuiTabs-flexContainer css-1js2i1q"
         >
           <button
+            type="button"
             ref={overviewRef}
             className={getTabClass("overview")}
             onClick={() => setTab("overview")}
@@ -62,18 +66,20 @@ export default function KanbanHeaderTabs({ tab, setTab }: Props) {
             Overview
           </button>
           <button
+            type="button"
             ref={subtasksRef}
             className={getTabClass("subtasks")}
             onClick={() => setTab("subtasks")}
           >
-            Subtasks
+            Subtasks{subtasksCount > 0 ? ` (${subtasksCount})` : ""}
           </button>
           <button
+            type="button"
             ref={commentsRef}
             className={getTabClass("comments")}
             onClick={() => setTab("comments")}
           >
-            Comments ({currentTask.comments.length})
+            Comments ({commentsCount})
           </button>
         </div>
         <span

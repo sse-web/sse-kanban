@@ -3,8 +3,9 @@ import { useDispatch, useSelector } from "@/store";
 import { createComment } from "@/store/slice/kanban";
 import { fileToBase64 } from "@/utils/data-convert";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 
-export default function () {
+export default function CommentBox() {
   const { user } = getUserSession();
   const dispatch = useDispatch();
   const { currentTask } = useSelector((state) => state.kanban);
@@ -14,14 +15,10 @@ export default function () {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (!user || !currentTask) return;
+  if (!user || !currentTask) return null;
 
-  // ---------------------------------------------
-  // Send text or image (base64)
-  // ---------------------------------------------
   const sendMessage = (value: string) => {
     if (!value.trim() || isUploading) return;
-
     dispatch(
       createComment({
         taskId: currentTask.id,
@@ -30,40 +27,34 @@ export default function () {
     );
   };
 
-  // ---------------------------------------------
-  // Send text comment
-  // ---------------------------------------------
   const handleTextSend = () => {
     if (!message.trim()) return;
     sendMessage(message);
     setMessage("");
   };
 
-  // ---------------------------------------------
-  // Handle image attachment
-  // ---------------------------------------------
   const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Only image files are allowed");
+      toast.error("Only image files are allowed");
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Image must be under 2MB");
+      toast.error("Image must be under 2MB");
       return;
     }
 
     setIsUploading(true);
-
     try {
       const base64 = await fileToBase64(file);
       sendMessage(base64);
       setMessage("");
     } catch (err) {
       console.error(err);
+      toast.error("Image upload failed");
     } finally {
       setIsUploading(false);
       e.target.value = "";
@@ -72,21 +63,35 @@ export default function () {
 
   return (
     <div className="MuiBox-root css-16rw7qm">
-      {/* User Avatar */}
-      <div className="MuiAvatar-root MuiAvatar-circular css-psasbh">
-        <img
-          alt={user.name}
-          className="MuiAvatar-img css-45do71"
-          src={user.image!}
-        />
+      <div
+        className="MuiAvatar-root MuiAvatar-circular css-psasbh"
+        style={
+          !user.image
+            ? {
+                backgroundColor: "#1c252e",
+                color: "#ffffff",
+                fontSize: "0.75rem",
+                fontWeight: 700,
+              }
+            : undefined
+        }
+      >
+        {user.image ? (
+          <img
+            alt={user.name}
+            className="MuiAvatar-img css-45do71"
+            src={user.image}
+          />
+        ) : (
+          user.name.slice(0, 2).toUpperCase()
+        )}
       </div>
 
-      {/* Input Container */}
       <div className="MuiPaper-root MuiPaper-outlined MuiPaper-rounded css-23e15o">
         <div className="MuiInputBase-root MuiInputBase-colorPrimary MuiInputBase-fullWidth MuiInputBase-multiline css-5biabo">
           <textarea
             rows={2}
-            placeholder="Type a message (Url having image extension considered as the image)"
+            placeholder="Type a message (image URLs render as images)"
             className="MuiInputBase-input MuiInputBase-inputMultiline css-1v3y9pb"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
@@ -99,43 +104,23 @@ export default function () {
             }}
             disabled={isUploading}
           />
-          <textarea
-            aria-hidden="true"
-            className="MuiInputBase-input MuiInputBase-inputMultiline css-1v3y9pb"
-            readOnly
-            tabIndex={-1}
-            style={{
-              visibility: "hidden",
-              position: "absolute",
-              overflow: "hidden",
-              height: "0px",
-              top: "0px",
-              left: "0px",
-              transform: "translateZ(0px)",
-              paddingTop: "0px",
-              paddingBottom: "0px",
-              width: "340.8px",
-            }}
-          />
         </div>
 
-        {/* Actions */}
         <div className="MuiBox-root css-70qvj9">
           <div className="MuiBox-root css-1l0r181">
             <button
               className="MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium css-2qx3kq"
               tabIndex={0}
               type="button"
+              title="Upload image"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                xmlnsXlink="http://www.w3.org/1999/xlink"
                 aria-hidden="true"
                 role="img"
                 className="iconify iconify--solar minimal__iconify__root css-eadae1"
-                id="_r_5e_"
                 width="1em"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -165,14 +150,15 @@ export default function () {
               className="MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium css-2qx3kq"
               tabIndex={0}
               type="button"
+              title="Attach image"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                xmlnsXlink="http://www.w3.org/1999/xlink"
                 aria-hidden="true"
                 role="img"
                 className="iconify iconify--eva minimal__iconify__root css-eadae1"
-                id="_r_5g_"
                 width="1em"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -185,7 +171,7 @@ export default function () {
             </button>
           </div>
           <button
-            className="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedInherit MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorInherit MuiButton-disableElevation MuiButton-root MuiButton-contained MuiButton-containedInherit MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorInherit MuiButton-disableElevation css-179uav4"
+            className="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedInherit MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorInherit MuiButton-disableElevation css-179uav4"
             tabIndex={0}
             type="button"
             onClick={handleTextSend}

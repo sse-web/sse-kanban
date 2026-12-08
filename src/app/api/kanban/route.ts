@@ -126,6 +126,7 @@ export async function DELETE(req: NextRequest) {
       db.taskLike.deleteMany({ where: { taskId: { in: taskIds } } }),
       db.taskAssignee.deleteMany({ where: { taskId: { in: taskIds } } }),
       db.comment.deleteMany({ where: { taskId: { in: taskIds } } }),
+      db.subtask.deleteMany({ where: { taskId: { in: taskIds } } }),
     ]);
     await db.task.deleteMany({ where: { id: { in: taskIds } } });
   }

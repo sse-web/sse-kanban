@@ -196,65 +196,82 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_12%_0%,rgba(0,167,111,0.08),transparent_36%),radial-gradient(circle_at_90%_10%,rgba(0,184,217,0.07),transparent_34%),#ffffff] text-[#1c252e]">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-slate-400/20 bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
-          <Link href="/" className="inline-flex items-center gap-3 no-underline">
-            <span className="inline-flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#00a76f] to-[#007867] text-white shadow-[0_8px_18px_-4px_rgba(0,167,111,0.42)]">
+      {/* Top Navbar (Compact single-row responsive layout on mobile) */}
+      <header className="sticky top-0 z-30 border-b border-slate-400/20 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-4 sm:px-5 sm:py-3.5">
+          <Link
+            href="/"
+            className="inline-flex min-w-0 shrink-0 items-center gap-2.5 no-underline sm:gap-3"
+          >
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#00a76f] to-[#007867] text-white shadow-[0_8px_18px_-4px_rgba(0,167,111,0.42)] sm:h-9.5 sm:w-9.5">
               <Columns3 className="h-[18px] w-[18px]" />
             </span>
-            <div>
-              <div className="font-[family-name:var(--font-heading)] text-[1.05rem] font-extrabold leading-tight text-[#1c252e]">
+            <div className="min-w-0">
+              <div className="whitespace-nowrap font-[family-name:var(--font-heading)] text-[0.98rem] font-extrabold leading-tight text-[#1c252e] sm:text-[1.05rem]">
                 SSE Kanban
               </div>
-              <div className="text-[0.72rem] font-semibold text-[#637381]">
+              <div className="hidden whitespace-nowrap text-[0.72rem] font-semibold text-[#637381] sm:block">
                 Real-Time Boards
               </div>
             </div>
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[0.72rem] font-bold ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[0.7rem] font-bold sm:py-1.5 sm:text-[0.72rem] ${
                 socketHealthy === "online"
                   ? "border-[#00a76f]/30 bg-[#00a76f]/10 text-[#007867]"
                   : socketHealthy === "checking"
                     ? "border-[#00b8d9]/30 bg-[#00b8d9]/10 text-[#006c9c]"
                     : "border-slate-400/30 bg-slate-400/15 text-[#637381]"
               }`}
+              title={
+                socketHealthy === "online"
+                  ? "Render Socket.IO Connected"
+                  : "Socket Sync Status"
+              }
             >
-              <Radio className="h-3 w-3" />
-              {socketHealthy === "online"
-                ? "Socket Live"
-                : socketHealthy === "checking"
-                  ? "Checking Sync"
-                  : "Sync Offline"}
+              <Radio className="h-3 w-3 shrink-0" />
+              <span className="sm:hidden">
+                {socketHealthy === "online"
+                  ? "Live"
+                  : socketHealthy === "checking"
+                    ? "Sync"
+                    : "Offline"}
+              </span>
+              <span className="hidden sm:inline">
+                {socketHealthy === "online"
+                  ? "Socket Live"
+                  : socketHealthy === "checking"
+                    ? "Checking Sync"
+                    : "Sync Offline"}
+              </span>
             </span>
 
             {isLoading ? (
-              <div className="h-9 w-28 animate-pulse rounded-full bg-[#f4f6f8]" />
+              <div className="h-8 w-20 animate-pulse rounded-full bg-[#f4f6f8] sm:h-9 sm:w-28" />
             ) : user ? (
-              <div className="inline-flex items-center gap-2 rounded-full border border-slate-400/25 bg-[#f4f6f8] py-1 pl-1.5 pr-2">
+              <div className="inline-flex max-w-[165px] items-center gap-1.5 rounded-full border border-slate-400/25 bg-[#f4f6f8] py-1 pl-1 pr-1.5 sm:max-w-none sm:gap-2 sm:pl-1.5 sm:pr-2">
                 {user.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={user.image}
                     alt={user.name}
-                    className="h-7 w-7 rounded-full object-cover"
+                    className="h-6.5 w-6.5 shrink-0 rounded-full object-cover sm:h-7 sm:w-7"
                   />
                 ) : (
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#1c252e] text-[0.72rem] font-extrabold text-white">
+                  <span className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full bg-[#1c252e] text-[0.68rem] font-extrabold text-white sm:h-7 sm:w-7 sm:text-[0.72rem]">
                     {user.name.slice(0, 2).toUpperCase()}
                   </span>
                 )}
-                <span className="max-w-[140px] truncate text-xs font-bold text-[#1c252e]">
+                <span className="max-w-[78px] truncate text-xs font-bold text-[#1c252e] sm:max-w-[140px]">
                   {user.name}
                 </span>
                 <button
                   type="button"
                   onClick={() => void signOut()}
                   title="Sign out"
-                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#637381] transition hover:bg-[#ff5630]/15 hover:text-[#b71d18]"
+                  className="inline-flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#637381] transition hover:bg-[#ff5630]/15 hover:text-[#b71d18] sm:h-7 sm:w-7"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -263,10 +280,11 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => signIn("/")}
-                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-[0.84rem] font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f] hover:shadow-[0_10px_22px_-6px_rgba(0,167,111,0.42)]"
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[#1c252e] px-3 py-2 text-xs font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f] hover:shadow-[0_10px_22px_-6px_rgba(0,167,111,0.42)] sm:gap-2 sm:px-4 sm:text-[0.84rem]"
               >
-                <LogIn className="h-4 w-4" />
-                Sign in with SSE Accounts
+                <LogIn className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                <span className="sm:hidden">Sign in</span>
+                <span className="hidden sm:inline">Sign in with SSE Accounts</span>
               </button>
             )}
           </div>

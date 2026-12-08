@@ -10,6 +10,7 @@ import type {
   IKanbanState,
   IKanbanTopic,
   IKanbanComment,
+  IKanbanSubtask,
 } from "../../types";
 import { sort } from "../../utils/sort";
 import type { Priority } from "@prisma/client";
@@ -17,21 +18,37 @@ import axios from "@/lib/axios";
 import { emitKanbanMutation } from "@/lib/socket";
 
 const normalizeTasks = (tasks: IKanbanTask[]): IKanbanTask[] => {
-  const tasksNormailise = (tasks || []).map((task, index) => ({
+  const normalized = (tasks || []).map((task, index) => ({
     ...task,
     position: task.position ?? index,
+    subtasks: Array.isArray(task.subtasks) ? task.subtasks : [],
+    comments: Array.isArray(task.comments) ? task.comments : [],
+    assignee: Array.isArray(task.assignee) ? task.assignee : [],
+    _count: task._count || { taskLikes: 0 },
   }));
-  return sort(tasksNormailise, { orderBy: "position" });
+  return sort(normalized, { orderBy: "position" });
 };
 
 const normalizeColumns = (columns: IKanbanColumn[]): IKanbanColumn[] => {
-  const columnsNormailise = (columns || []).map((column, index) => ({
+  const normalized = (columns || []).map((column, index) => ({
     ...column,
     position: index,
     tasks: normalizeTasks(column.tasks),
   }));
-  return sort(columnsNormailise, { orderBy: "position" });
+  return sort(normalized, { orderBy: "position" });
 };
+
+function findTaskInTopic(
+  topic: IKanbanTopic | null,
+  taskId: string
+): IKanbanTask | null {
+  if (!topic) return null;
+  for (const col of topic.columns) {
+    const found = col.tasks.find((t) => t.id === taskId);
+    if (found) return found;
+  }
+  return null;
+}
 
 const initialState: IKanbanState = {
   isLoading: false,
@@ -79,16 +96,10 @@ const slice = createSlice({
       };
 
       if (state.currentTask) {
-        const activeId = state.currentTask.id;
-        let updated: IKanbanTask | null = null;
-        for (const col of state.currentTopic.columns) {
-          const hit = col.tasks.find((t) => t.id === activeId);
-          if (hit) {
-            updated = hit;
-            break;
-          }
-        }
-        state.currentTask = updated;
+        state.currentTask = findTaskInTopic(
+          state.currentTopic,
+          state.currentTask.id
+        );
       }
     },
 
@@ -111,7 +122,12 @@ const slice = createSlice({
         const index = state.currentTopic.columns.findIndex(
           (c) => c.id === action.payload.id
         );
-        if (index !== -1) state.currentTopic.columns[index] = action.payload;
+        if (index !== -1) {
+          state.currentTopic.columns[index] = {
+            ...state.currentTopic.columns[index],
+            title: action.payload.title,
+          };
+        }
       }
       state.isLoading = false;
     },
@@ -122,6 +138,9 @@ const slice = createSlice({
         state.currentTopic.columns = state.currentTopic.columns.map((column) =>
           column.id === action.payload ? { ...column, tasks: [] } : column
         );
+        if (state.currentTask?.columnId === action.payload) {
+          state.currentTask = null;
+        }
       }
     },
 
@@ -134,6 +153,9 @@ const slice = createSlice({
         state.currentTopic.columns = normalizeColumns(
           state.currentTopic.columns
         );
+        if (state.currentTask?.columnId === action.payload.columnId) {
+          state.currentTask = null;
+        }
       }
     },
 
@@ -153,18 +175,100 @@ const slice = createSlice({
 
     updateTask(state, action: PayloadAction<IKanbanTask>) {
       state.isLoading = false;
+      const updated = action.payload;
+
       if (state.currentTopic) {
-        const column = state.currentTopic.columns.find(
-          (c) => c.id === action.payload.columnId
-        );
-        if (column) {
-          const index = column.tasks.findIndex((t) => t.id === action.payload.id);
-          if (index !== -1) column.tasks[index] = action.payload;
+        for (const col of state.currentTopic.columns) {
+          const idx = col.tasks.findIndex((t) => t.id === updated.id);
+          if (idx !== -1) {
+            if (col.id === updated.columnId) {
+              col.tasks[idx] = updated;
+            } else {
+              col.tasks.splice(idx, 1);
+              col.tasks = normalizeTasks(col.tasks);
+              const destCol = state.currentTopic.columns.find(
+                (c) => c.id === updated.columnId
+              );
+              if (destCol) {
+                destCol.tasks.unshift(updated);
+                destCol.tasks = normalizeTasks(destCol.tasks);
+              }
+            }
+            break;
+          }
         }
       }
-      if (state.currentTask && state.currentTask.id === action.payload.id) {
-        state.currentTask = action.payload;
+
+      if (state.currentTask && state.currentTask.id === updated.id) {
+        state.currentTask = updated;
       }
+    },
+
+    updateTaskLikeCount(
+      state,
+      action: PayloadAction<{ taskId: string; likeCount: number }>
+    ) {
+      const { taskId, likeCount } = action.payload;
+      if (state.currentTask && state.currentTask.id === taskId) {
+        state.currentTask._count = {
+          ...(state.currentTask._count || { taskLikes: 0 }),
+          taskLikes: likeCount,
+        };
+      }
+      const inTopic = findTaskInTopic(state.currentTopic, taskId);
+      if (inTopic) {
+        inTopic._count = {
+          ...(inTopic._count || { taskLikes: 0 }),
+          taskLikes: likeCount,
+        };
+      }
+    },
+
+    addSubtaskSuccess(
+      state,
+      action: PayloadAction<{ taskId: string; subtask: IKanbanSubtask }>
+    ) {
+      const { taskId, subtask } = action.payload;
+      if (state.currentTask && state.currentTask.id === taskId) {
+        state.currentTask.subtasks = [
+          ...(state.currentTask.subtasks || []),
+          subtask,
+        ];
+      }
+      const inTopic = findTaskInTopic(state.currentTopic, taskId);
+      if (inTopic) {
+        inTopic.subtasks = [...(inTopic.subtasks || []), subtask];
+      }
+    },
+
+    updateSubtaskSuccess(
+      state,
+      action: PayloadAction<{ taskId: string; subtask: IKanbanSubtask }>
+    ) {
+      const { taskId, subtask } = action.payload;
+      const apply = (task: IKanbanTask | null) => {
+        if (!task) return;
+        task.subtasks = (task.subtasks || []).map((st) =>
+          st.id === subtask.id ? subtask : st
+        );
+      };
+      if (state.currentTask?.id === taskId) apply(state.currentTask);
+      apply(findTaskInTopic(state.currentTopic, taskId));
+    },
+
+    deleteSubtaskSuccess(
+      state,
+      action: PayloadAction<{ taskId: string; subtaskId: string }>
+    ) {
+      const { taskId, subtaskId } = action.payload;
+      const apply = (task: IKanbanTask | null) => {
+        if (!task) return;
+        task.subtasks = (task.subtasks || []).filter(
+          (st) => st.id !== subtaskId
+        );
+      };
+      if (state.currentTask?.id === taskId) apply(state.currentTask);
+      apply(findTaskInTopic(state.currentTopic, taskId));
     },
 
     deleteTask(
@@ -190,6 +294,12 @@ const slice = createSlice({
     persistColumns(state, action: PayloadAction<IKanbanColumn[]>) {
       if (state.currentTopic) {
         state.currentTopic.columns = normalizeColumns(action.payload);
+        if (state.currentTask) {
+          state.currentTask = findTaskInTopic(
+            state.currentTopic,
+            state.currentTask.id
+          );
+        }
       }
     },
 
@@ -201,18 +311,11 @@ const slice = createSlice({
 
     setTask(state, action: PayloadAction<string | null>) {
       const taskId = action.payload;
-      if (!state.currentTopic) {
+      if (!taskId) {
         state.currentTask = null;
         return;
       }
-      for (const column of state.currentTopic.columns) {
-        const task = column.tasks.find((t) => t.id === taskId);
-        if (task) {
-          state.currentTask = task;
-          return;
-        }
-      }
-      state.currentTask = null;
+      state.currentTask = findTaskInTopic(state.currentTopic, taskId);
     },
 
     addComment(
@@ -221,17 +324,14 @@ const slice = createSlice({
     ) {
       const { taskId, comment } = action.payload;
       if (state.currentTask && state.currentTask.id === taskId) {
-        if (!state.currentTask.comments) state.currentTask.comments = [];
-        state.currentTask.comments.push(comment);
+        state.currentTask.comments = [
+          ...(state.currentTask.comments || []),
+          comment,
+        ];
       }
-      if (!state.currentTopic) return;
-      for (const column of state.currentTopic.columns) {
-        const task = column.tasks.find((t) => t.id === taskId);
-        if (task) {
-          if (!task.comments) task.comments = [];
-          task.comments.push(comment);
-          break;
-        }
+      const inTopic = findTaskInTopic(state.currentTopic, taskId);
+      if (inTopic) {
+        inTopic.comments = [...(inTopic.comments || []), comment];
       }
     },
   },
@@ -241,12 +341,17 @@ export default slice.reducer;
 export const { actions } = slice;
 export const { previewColumns } = slice.actions;
 
+// ==============================================================================
+// THUNKS
+// ==============================================================================
 export function getBoard(boardId: string) {
   return async (dispatch: Dispatch) => {
     dispatch(actions.startLoading());
     try {
       const response = await axios.get<IKanbanBoard>(`/api/kanban/${boardId}`);
-      dispatch(actions.getBoardSuccess({ board: response.data, currentTopic: null }));
+      dispatch(
+        actions.getBoardSuccess({ board: response.data, currentTopic: null })
+      );
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -263,6 +368,27 @@ export function createColumn(topicId: string, name: string) {
       );
       dispatch(actions.createColumnSuccess(res.data.column));
       emitKanbanMutation("column:create", topicId);
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+    }
+  };
+}
+
+export function updateColumn({
+  columnId,
+  title,
+}: {
+  columnId: string;
+  title: string;
+}) {
+  return async (dispatch: Dispatch) => {
+    try {
+      const res = await axios.patch<{ column: IKanbanColumn }>(
+        "/api/kanban/columns/update",
+        { columnId, title }
+      );
+      dispatch(actions.updateColumnSuccess(res.data.column));
+      emitKanbanMutation("column:update");
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -315,11 +441,12 @@ export function persistColumns(
 
 export function addTask({ name, columnId }: { name: string; columnId: string }) {
   return async (dispatch: Dispatch) => {
+    if (!name.trim()) return;
     dispatch(actions.startLoading());
     try {
       const res = await axios.post<{ task: IKanbanTask }>(
         "/api/kanban/tasks/create",
-        { columnId, name }
+        { columnId, name: name.trim() }
       );
       dispatch(actions.addTask({ columnId, card: res.data.task }));
       emitKanbanMutation("task:create");
@@ -329,7 +456,35 @@ export function addTask({ name, columnId }: { name: string; columnId: string }) 
   };
 }
 
-export function deleteTask({ taskId, columnId }: { taskId: string; columnId: string }) {
+export function duplicateTask(taskId: string) {
+  return async (dispatch: Dispatch) => {
+    try {
+      const res = await axios.post<{ task: IKanbanTask }>(
+        "/api/kanban/tasks/duplicate",
+        { taskId }
+      );
+      dispatch(
+        actions.addTask({
+          columnId: res.data.task.columnId,
+          card: res.data.task,
+        })
+      );
+      emitKanbanMutation("task:create");
+      return res.data.task;
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+      return null;
+    }
+  };
+}
+
+export function deleteTask({
+  taskId,
+  columnId,
+}: {
+  taskId: string;
+  columnId: string;
+}) {
   return async (dispatch: Dispatch) => {
     dispatch(actions.startLoading());
     try {
@@ -362,7 +517,13 @@ export function setCurrentTask(taskId: string | null) {
   };
 }
 
-export function createComment({ taskId, message }: { taskId: string; message: string }) {
+export function createComment({
+  taskId,
+  message,
+}: {
+  taskId: string;
+  message: string;
+}) {
   return async (dispatch: Dispatch) => {
     try {
       const res = await axios.post<{ comments: IKanbanComment }>(
@@ -380,30 +541,152 @@ export function createComment({ taskId, message }: { taskId: string; message: st
 export function updateTask({
   taskId,
   columnId,
+  targetColumnId,
   data,
 }: {
   taskId: string;
   columnId: string;
+  targetColumnId?: string;
   data: {
-    name: string;
-    dueDate: Date[];
-    description: string | null;
-    priority: Priority;
+    name?: string;
+    dueDate?: Date[];
+    description?: string | null;
+    priority?: Priority;
     labels?: string[];
     attachments?: string[];
+    completed?: boolean;
   };
 }) {
   return async (dispatch: Dispatch) => {
     try {
-      dispatch(actions.startLoading());
       const res = await axios.patch<{ task: IKanbanTask }>(
         "/api/kanban/tasks/update",
-        { taskId, columnId, data }
+        { taskId, columnId, targetColumnId, data }
       );
       dispatch(actions.updateTask(res.data.task));
       emitKanbanMutation("task:update");
     } catch (error: any) {
       dispatch(actions.hasError(error?.message || "Update failed"));
+    }
+  };
+}
+
+export function toggleTaskLike(taskId: string) {
+  return async (dispatch: Dispatch) => {
+    try {
+      const res = await axios.post<{ liked: boolean; likeCount: number }>(
+        "/api/kanban/tasks/like",
+        { taskId }
+      );
+      dispatch(
+        actions.updateTaskLikeCount({
+          taskId,
+          likeCount: res.data.likeCount,
+        })
+      );
+      emitKanbanMutation("task:like");
+      return res.data;
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+      return null;
+    }
+  };
+}
+
+export function toggleTaskAssignee({
+  taskId,
+  userId,
+}: {
+  taskId: string;
+  userId: string;
+}) {
+  return async (dispatch: Dispatch) => {
+    try {
+      const res = await axios.post<{ assigned: boolean; task: IKanbanTask }>(
+        "/api/kanban/tasks/assignee",
+        { taskId, userId }
+      );
+      if (res.data.task) {
+        dispatch(actions.updateTask(res.data.task));
+      }
+      emitKanbanMutation("task:assignee");
+      return res.data;
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+      return null;
+    }
+  };
+}
+
+export function createSubtask({
+  taskId,
+  title,
+}: {
+  taskId: string;
+  title: string;
+}) {
+  return async (dispatch: Dispatch) => {
+    if (!title.trim()) return null;
+    try {
+      const res = await axios.post<{ subtask: IKanbanSubtask }>(
+        "/api/kanban/tasks/subtasks",
+        { taskId, title: title.trim() }
+      );
+      dispatch(actions.addSubtaskSuccess({ taskId, subtask: res.data.subtask }));
+      emitKanbanMutation("task:subtask");
+      return res.data.subtask;
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+      return null;
+    }
+  };
+}
+
+export function toggleSubtask({
+  taskId,
+  subtaskId,
+  completed,
+}: {
+  taskId: string;
+  subtaskId: string;
+  completed: boolean;
+}) {
+  return async (dispatch: Dispatch) => {
+    try {
+      const res = await axios.patch<{ subtask: IKanbanSubtask }>(
+        "/api/kanban/tasks/subtasks",
+        { subtaskId, completed }
+      );
+      dispatch(
+        actions.updateSubtaskSuccess({ taskId, subtask: res.data.subtask })
+      );
+      emitKanbanMutation("task:subtask");
+      return res.data.subtask;
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+      return null;
+    }
+  };
+}
+
+export function deleteSubtask({
+  taskId,
+  subtaskId,
+}: {
+  taskId: string;
+  subtaskId: string;
+}) {
+  return async (dispatch: Dispatch) => {
+    try {
+      await axios.delete(
+        `/api/kanban/tasks/subtasks?subtaskId=${encodeURIComponent(subtaskId)}`
+      );
+      dispatch(actions.deleteSubtaskSuccess({ taskId, subtaskId }));
+      emitKanbanMutation("task:subtask");
+      return true;
+    } catch (error) {
+      dispatch(actions.hasError(error as Error));
+      return false;
     }
   };
 }

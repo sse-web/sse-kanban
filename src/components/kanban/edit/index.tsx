@@ -21,15 +21,12 @@ export default function KanbanEdit() {
     if (!currentTask) return;
 
     const target = event.target as HTMLElement;
-    if (target.closest(".yarl__root")) {
-      return;
-    }
-
-    if (target.closest(".css-1po7wmv")) {
-      return;
-    }
-
-    if (target.closest(".MuiDialog-root")) {
+    if (
+      target.closest(".yarl__root") ||
+      target.closest(".css-1po7wmv") ||
+      target.closest(".MuiDialog-root") ||
+      target.closest("[data-sonner-toaster]")
+    ) {
       return;
     }
 
@@ -51,7 +48,7 @@ export default function KanbanEdit() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  if (!currentTask) return;
+  if (!currentTask) return null;
 
   return (
     <div role="presentation" className="css-1vsf5ll">
@@ -71,12 +68,16 @@ export default function KanbanEdit() {
         ref={containerRef}
       >
         {tab === "overview" ? (
-          <Overview data={currentTask} />
+          <Overview key={currentTask.id} data={currentTask} />
         ) : tab === "subtasks" ? (
-          <Subtasks />
+          <Subtasks key={currentTask.id} />
         ) : currentTask.comments && currentTask.comments.length > 0 ? (
           <Comments />
-        ) : null}
+        ) : (
+          <div className="px-6 py-12 text-center text-sm text-[#637381]">
+            No comments yet. Write a message below to start the conversation.
+          </div>
+        )}
       </KanbanEditHeader>
       <div tabIndex={0}></div>
     </div>

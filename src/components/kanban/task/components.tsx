@@ -1,4 +1,4 @@
-import { IKanbanTask } from "@/types";
+import type { IKanbanTask } from "@/types";
 import {
   AttachmentIcon,
   CommentIcon,
@@ -7,7 +7,7 @@ import {
   LowPriorityIcon,
   MediumPriorityIcon,
 } from "./icons";
-import { Priority } from "@prisma/client";
+import type { Priority } from "@prisma/client";
 
 export const TaskPriority = ({ priority }: { priority: Priority }) => {
   if (priority === "high") return <HighPriorityIcon />;
@@ -32,7 +32,7 @@ export const TaskStats = ({ task }: { task: IKanbanTask }) => {
         </div>
       )}
 
-      {task._count.taskLikes > 0 && (
+      {(task._count?.taskLikes || 0) > 0 && (
         <div className="MuiBox-root css-1pn5yx4">
           <LikeIcon />
           <span className="MuiBox-root css-0">{task._count.taskLikes}</span>
@@ -55,7 +55,7 @@ export const TaskAssignees = ({
   return (
     <div
       className="MuiAvatarGroup-root css-1opegdp"
-      style={{ "--AvatarGroup-spacing": "-8px" } as any}
+      style={{ "--AvatarGroup-spacing": "-8px" } as React.CSSProperties}
     >
       {extraCount > 0 && (
         <div className="MuiAvatar-root MuiAvatar-circular MuiAvatar-colorDefault MuiAvatarGroup-avatar css-z6gbkl">
@@ -66,13 +66,28 @@ export const TaskAssignees = ({
       {displayAssignees.map((author) => (
         <div
           key={author.id}
+          title={author.user.name}
           className="MuiAvatar-root MuiAvatar-circular MuiAvatarGroup-avatar css-psasbh"
+          style={
+            !author.user.image
+              ? {
+                  backgroundColor: "#1c252e",
+                  color: "#ffffff",
+                  fontSize: "0.65rem",
+                  fontWeight: 700,
+                }
+              : undefined
+          }
         >
-          <img
-            alt={author.user.name}
-            className="MuiAvatar-img css-45do71"
-            src={author.user.image ?? ""}
-          />
+          {author.user.image ? (
+            <img
+              alt={author.user.name}
+              className="MuiAvatar-img css-45do71"
+              src={author.user.image}
+            />
+          ) : (
+            author.user.name.slice(0, 2).toUpperCase()
+          )}
         </div>
       ))}
     </div>

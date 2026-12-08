@@ -41,6 +41,7 @@ export default function KanbanColumnMenu({
       ></div>
       <div tabIndex={0} data-testid="sentinelStart"></div>
       <div
+        ref={menuRef}
         className="MuiPaper-root MuiPaper-elevation MuiPaper-rounded MuiPaper-elevation8 MuiPopover-paper css-1ugqazt"
         tabIndex={-1}
         style={
