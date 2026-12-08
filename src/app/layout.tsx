@@ -1,6 +1,6 @@
 "use client";
 
-import "../style/main.css";
+import "./globals.css";
 import { SessionProvider } from "@/context/session";
 import { useEffect } from "react";
 import Sonner from "@/components/others/sonner";
@@ -8,7 +8,7 @@ import { DeleteModalProvider } from "@/context/delete-modal";
 import { GlobalSelectProvider } from "@/components/others/mui/select";
 import { ModalProvider } from "@/context/modal";
 
-export default function ({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -20,7 +20,7 @@ export default function ({
   }, []);
 
   return (
-    <html>
+    <html lang="en">
       <body cz-shortcut-listen="true" suppressHydrationWarning>
         <SessionProvider>
           <Sonner>

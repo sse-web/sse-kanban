@@ -1,5 +1,3 @@
-@import "./font.css";
-@import "./variables.css";
 @import "./add.css";
 @import "./skeleton.css";
 @import "./no-data.css";
@@ -13,10 +11,7 @@
 /* Others - Kanban */
 @import "./others/date-picker.css";
 @import "./others/scroll.css";
-@import "./others/maplibregl.css";
 @import "./others/yarl.css";
-@import "./others/apexcharts.css";
-@import "./others/sonner.css";
 
 html {
   -webkit-font-smoothing: antialiased;

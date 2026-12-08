@@ -24,7 +24,6 @@ import {
 import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
 import { getSocketUrl } from "@/lib/socket";
-import "../style/home.css";
 
 interface BoardSummary {
   id: string;
@@ -196,22 +195,35 @@ export default function HomePage() {
   );
 
   return (
-    <div className="sse-home-root">
-      <header className="sse-home-nav">
-        <div className="sse-home-nav-inner">
-          <Link href="/" className="sse-home-brand">
-            <span className="sse-home-brand-icon">
-              <Columns3 size={18} />
+    <div className="min-h-screen bg-[radial-gradient(circle_at_12%_0%,rgba(0,167,111,0.08),transparent_36%),radial-gradient(circle_at_90%_10%,rgba(0,184,217,0.07),transparent_34%),#ffffff] text-[#1c252e]">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-400/20 bg-white/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+          <Link href="/" className="inline-flex items-center gap-3 no-underline">
+            <span className="inline-flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#00a76f] to-[#007867] text-white shadow-[0_8px_18px_-4px_rgba(0,167,111,0.42)]">
+              <Columns3 className="h-[18px] w-[18px]" />
             </span>
             <div>
-              <div className="sse-home-brand-title">SSE Kanban</div>
-              <div className="sse-home-brand-sub">Real-Time Boards</div>
+              <div className="font-[family-name:var(--font-heading)] text-[1.05rem] font-extrabold leading-tight text-[#1c252e]">
+                SSE Kanban
+              </div>
+              <div className="text-[0.72rem] font-semibold text-[#637381]">
+                Real-Time Boards
+              </div>
             </div>
           </Link>
 
-          <div className="sse-home-nav-actions">
-            <span className={`sse-socket-pill sse-socket-${socketHealthy}`}>
-              <Radio size={12} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[0.72rem] font-bold ${
+                socketHealthy === "online"
+                  ? "border-[#00a76f]/30 bg-[#00a76f]/10 text-[#007867]"
+                  : socketHealthy === "checking"
+                    ? "border-[#00b8d9]/30 bg-[#00b8d9]/10 text-[#006c9c]"
+                    : "border-slate-400/30 bg-slate-400/15 text-[#637381]"
+              }`}
+            >
+              <Radio className="h-3 w-3" />
               {socketHealthy === "online"
                 ? "Socket Live"
                 : socketHealthy === "checking"
@@ -220,37 +232,40 @@ export default function HomePage() {
             </span>
 
             {isLoading ? (
-              <div className="sse-pill-skeleton" />
+              <div className="h-9 w-28 animate-pulse rounded-full bg-[#f4f6f8]" />
             ) : user ? (
-              <div className="sse-user-chip">
+              <div className="inline-flex items-center gap-2 rounded-full border border-slate-400/25 bg-[#f4f6f8] py-1 pl-1.5 pr-2">
                 {user.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={user.image}
                     alt={user.name}
-                    className="sse-user-avatar"
+                    className="h-7 w-7 rounded-full object-cover"
                   />
                 ) : (
-                  <span className="sse-user-initials">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#1c252e] text-[0.72rem] font-extrabold text-white">
                     {user.name.slice(0, 2).toUpperCase()}
                   </span>
                 )}
-                <span className="sse-user-name">{user.name}</span>
+                <span className="max-w-[140px] truncate text-xs font-bold text-[#1c252e]">
+                  {user.name}
+                </span>
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  className="sse-icon-btn"
                   title="Sign out"
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#637381] transition hover:bg-[#ff5630]/15 hover:text-[#b71d18]"
                 >
-                  <LogOut size={15} />
+                  <LogOut className="h-3.5 w-3.5" />
                 </button>
               </div>
             ) : (
               <button
                 type="button"
                 onClick={() => signIn("/")}
-                className="sse-btn-primary"
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-[0.84rem] font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f] hover:shadow-[0_10px_22px_-6px_rgba(0,167,111,0.42)]"
               >
-                <LogIn size={15} />
+                <LogIn className="h-4 w-4" />
                 Sign in with SSE Accounts
               </button>
             )}
@@ -258,168 +273,215 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="sse-home-container">
+      <main className="mx-auto max-w-6xl px-5 pb-16 pt-9">
         {authError && (
-          <div className="sse-error-banner">
+          <div className="mb-5 flex items-center justify-between gap-3 rounded-[14px] border border-[#ff5630]/30 bg-[#ff5630]/10 px-4 py-3 text-sm font-semibold text-[#b71d18]">
             <span>{authError}</span>
             <button
               type="button"
-              className="sse-icon-btn"
               onClick={() => setAuthError(null)}
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#b71d18] transition hover:bg-[#ff5630]/15"
             >
-              <X size={15} />
+              <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
         {!user && !isLoading ? (
-          <section className="sse-hero-grid">
-            <div className="sse-hero-copy">
-              <span className="sse-badge-emerald">
-                <Sparkles size={13} />
+          <section className="grid grid-cols-1 items-center gap-9 pt-4 lg:grid-cols-[1.15fr_0.85fr]">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00a76f]/12 px-3 py-1.5 text-xs font-bold text-[#007867]">
+                <Sparkles className="h-3.5 w-3.5" />
                 Powered by SSE Accounts SSO
               </span>
-              <h1 className="sse-hero-title">
+
+              <h1 className="mt-4 mb-3.5 font-[family-name:var(--font-heading)] text-[clamp(2rem,4vw,3rem)] font-extrabold leading-[1.12] tracking-tight text-[#1c252e]">
                 Organize sprints, tasks &amp; teams in real time.
               </h1>
-              <p className="sse-hero-desc">
+
+              <p className="max-w-xl text-base leading-relaxed text-[#637381]">
                 Sign in once with your SSE Account to create drag-and-drop Kanban
                 boards backed by a dedicated Render Socket.IO server for instant
                 previews, live locks, and real-time sync.
               </p>
 
-              <div className="sse-hero-cta">
+              <div className="mt-6 flex flex-wrap gap-3">
                 <button
                   type="button"
                   onClick={() => signIn("/")}
-                  className="sse-btn-primary sse-btn-lg"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1c252e] px-5 py-3 text-[0.92rem] font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f] hover:shadow-[0_10px_22px_-6px_rgba(0,167,111,0.42)]"
                 >
-                  <ShieldCheck size={17} />
+                  <ShieldCheck className="h-[17px] w-[17px]" />
                   Continue with SSE Accounts
-                  <ArrowRight size={16} />
+                  <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="sse-feature-row">
-                <div className="sse-feature-card">
-                  <ShieldCheck size={18} color="#00A76F" />
-                  <h3>Unified SSE SSO</h3>
-                  <p>OAuth 2.1 + PKCE sign-in directly via SSE Accounts.</p>
+              <div className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                <div className="rounded-2xl border border-slate-400/20 bg-white p-4 shadow-[0_10px_24px_-16px_rgba(145,158,171,0.45)]">
+                  <ShieldCheck className="h-[18px] w-[18px] text-[#00a76f]" />
+                  <h3 className="mt-2.5 mb-1 text-sm font-bold text-[#1c252e]">
+                    Unified SSE SSO
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[#637381]">
+                    OAuth 2.1 + PKCE sign-in directly via SSE Accounts.
+                  </p>
                 </div>
-                <div className="sse-feature-card">
-                  <Radio size={18} color="#00B8D9" />
-                  <h3>Render Socket Backend</h3>
-                  <p>Throttled previews, room presence, and auto-expiring locks.</p>
+
+                <div className="rounded-2xl border border-slate-400/20 bg-white p-4 shadow-[0_10px_24px_-16px_rgba(145,158,171,0.45)]">
+                  <Radio className="h-[18px] w-[18px] text-[#00b8d9]" />
+                  <h3 className="mt-2.5 mb-1 text-sm font-bold text-[#1c252e]">
+                    Render Socket Backend
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[#637381]">
+                    Throttled previews, room presence, and auto-expiring locks.
+                  </p>
                 </div>
-                <div className="sse-feature-card">
-                  <FolderKanban size={18} color="#8E33FF" />
-                  <h3>Minimal Kanban View</h3>
-                  <p>Clean drag-and-drop columns, drawers, and comments.</p>
+
+                <div className="rounded-2xl border border-slate-400/20 bg-white p-4 shadow-[0_10px_24px_-16px_rgba(145,158,171,0.45)]">
+                  <FolderKanban className="h-[18px] w-[18px] text-[#8e33ff]" />
+                  <h3 className="mt-2.5 mb-1 text-sm font-bold text-[#1c252e]">
+                    Minimal Kanban View
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[#637381]">
+                    Clean drag-and-drop columns, drawers, and comments.
+                  </p>
                 </div>
               </div>
             </div>
 
-            <div className="sse-preview-shell">
-              <div className="sse-preview-col">
-                <div className="sse-preview-col-head">
-                  <span className="sse-preview-count">2</span>
+            {/* Minimal Kanban Board Preview Card */}
+            <div className="grid grid-cols-2 gap-3.5 rounded-[22px] border border-slate-400/25 bg-[#f4f6f8] p-4.5 shadow-[0_24px_48px_-24px_rgba(28,37,46,0.22)]">
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-400/15 bg-white p-3">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[#1c252e]">
+                  <span className="inline-flex h-5.5 w-5.5 items-center justify-center rounded-full bg-slate-400/20 text-[0.72rem] text-[#454f5b]">
+                    2
+                  </span>
                   <span>To Do</span>
                 </div>
-                <div className="sse-preview-task">
-                  <span className="sse-prio-dot high" />
-                  <div className="sse-preview-task-title">
+                <div className="flex flex-col gap-2 rounded-xl border border-slate-400/20 bg-[#f9fafb] p-3">
+                  <span className="h-1 w-7 rounded-full bg-[#ff5630]" />
+                  <div className="text-xs font-bold leading-snug text-[#1c252e]">
                     Connect SSE Accounts SSO
                   </div>
-                  <div className="sse-preview-tags">
-                    <span>OAuth 2.1</span>
-                    <span>PKCE</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="rounded-md bg-[#00a76f]/12 px-1.5 py-0.5 text-[0.68rem] font-bold text-[#007867]">
+                      OAuth 2.1
+                    </span>
+                    <span className="rounded-md bg-[#00a76f]/12 px-1.5 py-0.5 text-[0.68rem] font-bold text-[#007867]">
+                      PKCE
+                    </span>
                   </div>
                 </div>
-                <div className="sse-preview-task">
-                  <span className="sse-prio-dot medium" />
-                  <div className="sse-preview-task-title">
+                <div className="flex flex-col gap-2 rounded-xl border border-slate-400/20 bg-[#f9fafb] p-3">
+                  <span className="h-1 w-7 rounded-full bg-[#ffab00]" />
+                  <div className="text-xs font-bold leading-snug text-[#1c252e]">
                     Deploy Socket Server on Render
                   </div>
-                  <div className="sse-preview-tags">
-                    <span>Socket.IO</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="rounded-md bg-[#00a76f]/12 px-1.5 py-0.5 text-[0.68rem] font-bold text-[#007867]">
+                      Socket.IO
+                    </span>
                   </div>
                 </div>
               </div>
-              <div className="sse-preview-col">
-                <div className="sse-preview-col-head">
-                  <span className="sse-preview-count">1</span>
+
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-400/15 bg-white p-3">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[#1c252e]">
+                  <span className="inline-flex h-5.5 w-5.5 items-center justify-center rounded-full bg-slate-400/20 text-[0.72rem] text-[#454f5b]">
+                    1
+                  </span>
                   <span>In Progress</span>
                 </div>
-                <div className="sse-preview-task active">
-                  <span className="sse-prio-dot low" />
-                  <div className="sse-preview-task-title">
+                <div className="flex flex-col gap-2 rounded-xl border border-[#00a76f] bg-white p-3 shadow-[0_12px_24px_-12px_rgba(0,167,111,0.35)]">
+                  <span className="h-1 w-7 rounded-full bg-[#00b8d9]" />
+                  <div className="text-xs font-bold leading-snug text-[#1c252e]">
                     Live Drag &amp; Drop Sync
                   </div>
-                  <div className="sse-preview-tags">
-                    <span>Real-time</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="rounded-md bg-[#00a76f]/12 px-1.5 py-0.5 text-[0.68rem] font-bold text-[#007867]">
+                      Real-time
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           </section>
         ) : (
-          <section className="sse-workspace">
-            <div className="sse-workspace-header">
+          <section className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h1 className="sse-workspace-title">
+                <h1 className="font-[family-name:var(--font-heading)] text-[clamp(1.55rem,2.8vw,2.1rem)] font-extrabold text-[#1c252e]">
                   Welcome back, {user?.name || "Member"}
                 </h1>
-                <p className="sse-workspace-sub">
+                <p className="mt-1.5 text-sm text-[#637381]">
                   Create a fresh board or open any active SSE Kanban workspace.
                 </p>
               </div>
-              <div className="sse-workspace-buttons">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {boards.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm(true)}
-                    className="sse-btn-danger"
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-[#ff5630]/35 bg-[#ff5630]/8 px-3.5 py-2 text-[0.82rem] font-bold text-[#b71d18] transition hover:bg-[#ff5630]/15"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 className="h-4 w-4" />
                     Delete All Boards
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setShowCreate(true)}
-                  className="sse-btn-primary"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-[0.84rem] font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f] hover:shadow-[0_10px_22px_-6px_rgba(0,167,111,0.42)]"
                 >
-                  <Plus size={16} />
+                  <Plus className="h-4 w-4" />
                   New Board
                 </button>
               </div>
             </div>
 
-            <div className="sse-stats-grid">
-              <div className="sse-stat-card">
-                <span className="sse-stat-label">Total Boards</span>
-                <strong className="sse-stat-value">{boards.length}</strong>
+            {/* Stats Row */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-400/20 bg-white px-5 py-4.5 shadow-[0_8px_20px_-14px_rgba(145,158,171,0.45)]">
+                <span className="text-[0.74rem] font-bold uppercase tracking-wider text-[#637381]">
+                  Total Boards
+                </span>
+                <strong className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-[#1c252e]">
+                  {boards.length}
+                </strong>
               </div>
-              <div className="sse-stat-card">
-                <span className="sse-stat-label">Active Tasks</span>
-                <strong className="sse-stat-value">{totalTasks}</strong>
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-400/20 bg-white px-5 py-4.5 shadow-[0_8px_20px_-14px_rgba(145,158,171,0.45)]">
+                <span className="text-[0.74rem] font-bold uppercase tracking-wider text-[#637381]">
+                  Active Tasks
+                </span>
+                <strong className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-[#1c252e]">
+                  {totalTasks}
+                </strong>
               </div>
-              <div className="sse-stat-card">
-                <span className="sse-stat-label">Identity Provider</span>
-                <strong className="sse-stat-value emerald">
-                  <CheckCircle2 size={18} /> SSE Accounts
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-400/20 bg-white px-5 py-4.5 shadow-[0_8px_20px_-14px_rgba(145,158,171,0.45)]">
+                <span className="text-[0.74rem] font-bold uppercase tracking-wider text-[#637381]">
+                  Identity Provider
+                </span>
+                <strong className="inline-flex items-center gap-1.5 font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#007867]">
+                  <CheckCircle2 className="h-[18px] w-[18px]" />
+                  SSE Accounts
                 </strong>
               </div>
             </div>
 
-            <div className="sse-toolbar">
-              <div className="sse-filter-tabs">
+            {/* Filter & Search Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex gap-1 rounded-xl border border-slate-400/20 bg-[#f4f6f8] p-1">
                 {(["all", "board", "topic"] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setFilterType(t)}
-                    className={`sse-tab-btn ${filterType === t ? "active" : ""}`}
+                    className={`cursor-pointer rounded-[9px] px-3 py-1.5 text-xs font-bold transition ${
+                      filterType === t
+                        ? "bg-white text-[#1c252e] shadow-xs"
+                        : "text-[#637381] hover:text-[#1c252e]"
+                    }`}
                   >
                     {t === "all"
                       ? "All Boards"
@@ -429,55 +491,67 @@ export default function HomePage() {
                   </button>
                 ))}
               </div>
-              <div className="sse-search-wrap">
-                <Search size={15} />
+              <div className="inline-flex w-full items-center gap-2 rounded-[11px] border border-slate-400/30 bg-white px-3 py-2 text-[#637381] sm:w-64">
+                <Search className="h-4 w-4 shrink-0" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search boards..."
+                  className="w-full border-none bg-transparent text-sm text-[#1c252e] outline-none placeholder:text-[#919eab]"
                 />
               </div>
             </div>
 
+            {/* Boards Grid */}
             {loadingBoards ? (
-              <div className="sse-boards-grid">
+              <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="sse-board-skeleton" />
+                  <div
+                    key={i}
+                    className="h-44 animate-pulse rounded-[18px] bg-[#f4f6f8]"
+                  />
                 ))}
               </div>
             ) : filteredBoards.length === 0 ? (
-              <div className="sse-empty-state">
-                <Columns3 size={36} color="#00A76F" />
-                <h3>No Kanban boards yet</h3>
-                <p>Start fresh by creating your first Kanban board.</p>
+              <div className="flex flex-col items-center gap-2.5 rounded-[20px] border-[1.5px] border-dashed border-slate-400/35 bg-[#f9fafb] px-5 py-14 text-center">
+                <Columns3 className="h-9 w-9 text-[#00a76f]" />
+                <h3 className="mt-1 font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+                  No Kanban boards yet
+                </h3>
+                <p className="mb-2 text-sm text-[#637381]">
+                  Start fresh by creating your first Kanban board.
+                </p>
                 <button
                   type="button"
                   onClick={() => setShowCreate(true)}
-                  className="sse-btn-primary"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-sm font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f]"
                 >
-                  <Plus size={15} />
+                  <Plus className="h-4 w-4" />
                   Create First Board
                 </button>
               </div>
             ) : (
-              <div className="sse-boards-grid">
+              <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredBoards.map((board) => (
-                  <div key={board.id} className="sse-board-card">
-                    <div className="sse-board-card-top">
-                      <span className="sse-type-chip">
+                  <div
+                    key={board.id}
+                    className="flex flex-col gap-2.5 rounded-[18px] border border-slate-400/25 bg-white p-4.5 shadow-[0_10px_24px_-16px_rgba(28,37,46,0.2)] transition duration-150 hover:-translate-y-0.5 hover:border-[#00a76f]/55 hover:shadow-[0_18px_34px_-18px_rgba(0,167,111,0.32)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00a76f]/12 px-2 py-1 text-[0.72rem] font-bold text-[#007867]">
                         {board.type === "board" ? (
-                          <Columns3 size={12} />
+                          <Columns3 className="h-3 w-3" />
                         ) : (
-                          <Layers size={12} />
+                          <Layers className="h-3 w-3" />
                         )}
                         {board.type === "board" ? "Board" : "Multi-Topic"}
                       </span>
-                      <div className="sse-board-card-meta">
-                        <span className="sse-vis-chip">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#f4f6f8] px-2 py-0.5 text-[0.7rem] font-bold capitalize text-[#637381]">
                           {board.visibility === "private" ? (
-                            <Lock size={11} />
+                            <Lock className="h-3 w-3" />
                           ) : (
-                            <Globe size={11} />
+                            <Globe className="h-3 w-3" />
                           )}
                           {board.visibility}
                         </span>
@@ -485,26 +559,32 @@ export default function HomePage() {
                           <button
                             type="button"
                             onClick={() => void handleDeleteBoard(board)}
-                            className="sse-card-del"
                             title="Delete board"
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#919eab] transition hover:bg-[#ff5630]/12 hover:text-[#b71d18]"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
                     </div>
 
-                    <h3 className="sse-board-title">{board.title}</h3>
-                    <p className="sse-board-desc">
+                    <h3 className="mt-1 font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+                      {board.title}
+                    </h3>
+                    <p className="flex-1 text-xs leading-relaxed text-[#637381]">
                       {board.description || "Collaborative SSE Kanban workspace."}
                     </p>
 
-                    <div className="sse-board-footer">
-                      <span className="sse-board-counts">
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-slate-400/25 pt-3">
+                      <span className="text-xs font-bold text-[#637381]">
                         {board.columnCount} cols · {board.taskCount} tasks
                       </span>
-                      <Link href={board.url} className="sse-open-link">
-                        Open Kanban <ArrowRight size={14} />
+                      <Link
+                        href={board.url}
+                        className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f] no-underline transition hover:text-[#007867]"
+                      >
+                        Open Kanban
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
                   </div>
@@ -515,17 +595,30 @@ export default function HomePage() {
         )}
       </main>
 
+      {/* Create Board Modal */}
       {showCreate && (
-        <div className="sse-modal-backdrop" onClick={() => setShowCreate(false)}>
-          <div className="sse-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="sse-modal-head">
-              <h2>Create New Kanban Board</h2>
-              <button type="button" onClick={() => setShowCreate(false)}>
-                <X size={18} />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
+          onClick={() => setShowCreate(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-[20px] bg-white p-5.5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+                Create New Kanban Board
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] bg-[#f4f6f8] text-[#637381] transition hover:text-[#1c252e]"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateBoard} className="sse-modal-form">
-              <label>
+            <form onSubmit={handleCreateBoard} className="flex flex-col gap-3.5">
+              <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
                 Board Name *
                 <input
                   required
@@ -533,31 +626,34 @@ export default function HomePage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. SSE Product Roadmap"
+                  className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                 />
               </label>
-              <label>
+              <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
                 Description
                 <textarea
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Optional summary of this board..."
+                  className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                 />
               </label>
-              <div className="sse-modal-row">
-                <label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
                   Layout Type
                   <select
                     value={boardType}
                     onChange={(e) =>
                       setBoardType(e.target.value as "board" | "topic")
                     }
+                    className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                   >
                     <option value="board">Direct Kanban Board</option>
                     <option value="topic">Multi-Topic Workspace</option>
                   </select>
                 </label>
-                <label>
+                <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
                   Visibility
                   <select
                     value={visibility}
@@ -566,6 +662,7 @@ export default function HomePage() {
                         e.target.value as "public" | "private" | "unlisted"
                       )
                     }
+                    className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                   >
                     <option value="public">Public (Workspace)</option>
                     <option value="private">Private (Only Me)</option>
@@ -573,18 +670,18 @@ export default function HomePage() {
                   </select>
                 </label>
               </div>
-              <div className="sse-modal-actions">
+              <div className="mt-1.5 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setShowCreate(false)}
-                  className="sse-btn-ghost"
+                  className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-4 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="sse-btn-primary"
+                  className="cursor-pointer rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#00a76f] disabled:opacity-55"
                 >
                   {creating ? "Creating..." : "Create Board"}
                 </button>
@@ -594,28 +691,38 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Confirm Delete All Boards Modal */}
       {showClearConfirm && (
         <div
-          className="sse-modal-backdrop"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
           onClick={() => setShowClearConfirm(false)}
         >
-          <div className="sse-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="sse-modal-head">
-              <h2>Delete All Previous Boards?</h2>
-              <button type="button" onClick={() => setShowClearConfirm(false)}>
-                <X size={18} />
+          <div
+            className="w-full max-w-md rounded-[20px] bg-white p-5.5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+                Delete All Previous Boards?
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(false)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] bg-[#f4f6f8] text-[#637381]"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="sse-modal-body-text">
+            <p className="mb-5 text-sm leading-relaxed text-[#637381]">
               This will permanently remove all previous boards, topics, columns,
               tasks, and comments from MongoDB so you can start with a clean
               slate.
             </p>
-            <div className="sse-modal-actions">
+            <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowClearConfirm(false)}
-                className="sse-btn-ghost"
+                className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-4 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
               >
                 Cancel
               </button>
@@ -623,7 +730,7 @@ export default function HomePage() {
                 type="button"
                 disabled={clearingAll}
                 onClick={() => void handleDeleteAllBoards()}
-                className="sse-btn-danger-solid"
+                className="cursor-pointer rounded-[10px] bg-[#ff5630] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#b71d18] disabled:opacity-55"
               >
                 {clearingAll ? "Deleting..." : "Yes, Delete All"}
               </button>
