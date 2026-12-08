@@ -85,6 +85,48 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
   return (
     <>
       <div className="MuiBox-root css-twecvs">
+        {data.githubIssueNumber && data.githubIssueUrl && (
+          <a
+            href={data.githubIssueUrl}
+            target="_blank"
+            rel="noreferrer"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              padding: "8px 12px",
+              borderRadius: "10px",
+              border: "1px solid rgba(145, 158, 171, 0.28)",
+              background: "#f9fafb",
+              color: "#1c252e",
+              fontSize: "0.76rem",
+              fontWeight: 700,
+              textDecoration: "none",
+            }}
+          >
+            <span>
+              GitHub Issue #{data.githubIssueNumber}
+              {data.githubRepoFullName ? ` · ${data.githubRepoFullName}` : ""}
+            </span>
+            <span
+              style={{
+                padding: "2px 7px",
+                borderRadius: "999px",
+                fontSize: "0.68rem",
+                background:
+                  data.githubState === "closed"
+                    ? "rgba(142, 51, 255, 0.14)"
+                    : "rgba(0, 167, 111, 0.14)",
+                color:
+                  data.githubState === "closed" ? "#5119b7" : "#007867",
+              }}
+            >
+              {data.githubState === "closed" ? "Closed ↗" : "Open ↗"}
+            </span>
+          </a>
+        )}
+
         {/* Task Name Input */}
         <div
           className={`MuiInputBase-root MuiInputBase-colorPrimary css-1yvgeqb ${

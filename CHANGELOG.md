@@ -5,6 +5,15 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-08
+
+### Added
+- **GitHub App Integration (1 Repo per Board/Topic)**: Added `GithubInstallation` and `GithubRepoLink` Prisma models, `src/lib/github-app.ts` (zero-dependency RS256 App JWT + installation token caching), and API routes (`/api/github/connect`, `/api/github/callback`, `/api/github/repos`, `/api/github/webhook`, `/api/kanban/[id]/github`, `/api/kanban/[id]/github/sync`).
+- **Auto-Sync Issues on Board Open**: Linked topics automatically pull new and updated GitHub issues (excluding Pull Requests) when opened, throttled safely to once per 60 seconds, with a one-click **Sync Now** button in the board header and GitHub modal.
+- **Two-Way Sync & Live Webhook Support**: Moving synced issue cards into or out of the configured Done column closes or reopens the issue on GitHub when two-way sync is enabled; `POST /api/github/webhook` verifies `X-Hub-Signature-256` for real-time `issues` and `installation` events.
+- **GitHub Issue Badges**: Synced task cards and the Overview drawer show clickable `GH #123` open/closed badges linking directly to GitHub.
+- **Privacy Policy (`/privacy`) & Terms & Conditions (`/terms`)**: Added full legal pages tailored to SSE Kanban, SSE Accounts SSO, public profiles, and GitHub App integration, with footer links on `/` and `/u/[username]`.
+
 ## [2.2.0] - 2026-12-08
 
 ### Added

@@ -16,11 +16,27 @@ export interface IKanbanAccess {
 
 export type IKanbanAccessError = "unauthorized" | "forbidden" | "not_found" | null;
 
+export interface IKanbanGitHubLink {
+  id: string;
+  installationId: string;
+  repoOwner: string;
+  repoName: string;
+  repoFullName: string;
+  openColumnId: string | null;
+  doneColumnId: string | null;
+  autoSync: boolean;
+  includeClosed: boolean;
+  twoWaySync: boolean;
+  lastSyncedAt: string | null;
+  lastSyncCount: number;
+}
+
 export type IKanbanState = {
   isLoading: boolean;
   error: Error | string | null;
   accessError: IKanbanAccessError;
   access: IKanbanAccess | null;
+  githubLink: IKanbanGitHubLink | null;
   board: IKanbanBoard | null;
   currentTopic: IKanbanTopic | null;
   currentTask: IKanbanTask | null;

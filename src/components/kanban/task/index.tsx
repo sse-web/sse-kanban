@@ -51,6 +51,36 @@ export default function Task(props: TaskProps) {
           <div className="css-m1s1we">
             <TaskPriority priority={props.task.priority} />
 
+            {props.task.githubIssueNumber && props.task.githubIssueUrl && (
+              <a
+                href={props.task.githubIssueUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  width: "fit-content",
+                  marginBottom: "4px",
+                  padding: "2px 7px",
+                  borderRadius: "6px",
+                  fontSize: "0.68rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                  background:
+                    props.task.githubState === "closed"
+                      ? "rgba(142, 51, 255, 0.12)"
+                      : "rgba(0, 167, 111, 0.12)",
+                  color:
+                    props.task.githubState === "closed"
+                      ? "#5119b7"
+                      : "#007867",
+                }}
+              >
+                <span>GH #{props.task.githubIssueNumber}</span>
+              </a>
+            )}
             <span className="MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap css-r9of5j">
               {props.task.name}
             </span>

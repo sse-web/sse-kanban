@@ -94,6 +94,7 @@ export default function BoardTopic({
         <div className="MuiContainer-root minimal__layout__main__content css-1qm6jx9">
           <BoardHeader
             boardId={boardId}
+            topicId={topicId}
             title={access?.boardTitle || board?.title || "Kanban Board"}
             setFixedColumn={setFixedColumn}
             fixedColumn={fixedColumn}
@@ -136,6 +137,7 @@ export default function BoardTopic({
       <div className="MuiContainer-root minimal__layout__main__content css-1qm6jx9">
         <BoardHeader
           boardId={boardId}
+          topicId={topicId}
           title={resolvedTitle}
           setFixedColumn={setFixedColumn}
           fixedColumn={fixedColumn}

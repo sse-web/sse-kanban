@@ -1,18 +1,22 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Eye,
+  GitBranch,
   LogIn,
   MoreVertical,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
 import { getUserSession } from "@/context/session";
 import { useDispatch, useSelector } from "@/store";
-import { actions as kanbanActions } from "@/store/slice/kanban";
+import { actions as kanbanActions, setTopic } from "@/store/slice/kanban";
+import { emitKanbanMutation } from "@/lib/socket";
+import { GitHubIntegrationModal } from "@/components/kanban/others/github-modal";
 import {
   EditBoardDetailsModal,
   InviteBoardMembersModal,
@@ -20,6 +24,7 @@ import {
 
 interface BoardHeaderProps {
   boardId: string;
+  topicId?: string;
   title: string;
   fixedColumn: boolean;
   setFixedColumn: React.Dispatch<React.SetStateAction<boolean>>;
@@ -31,12 +36,63 @@ export default function BoardHeader(props: BoardHeaderProps) {
   const { openSelect } = useGlobalSelect();
   const { openModal } = useDeleteModal();
   const { user, signIn } = getUserSession();
-  const { access, board } = useSelector((state) => state.kanban);
+  const { access, board, currentTopic, githubLink } = useSelector((state) => state.kanban);
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showGitHubModal, setShowGitHubModal] = useState(false);
+  const [syncingGh, setSyncingGh] = useState(false);
 
   const canEdit = Boolean(access?.canEdit);
+  const resolvedTopicId = props.topicId || currentTopic?.id || "";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("githubConnected") === "1") {
+      setShowGitHubModal(true);
+      toast.success("GitHub App connected! Pick a repository to sync issues.");
+      params.delete("githubConnected");
+      params.delete("installationId");
+      const clean = `${window.location.pathname}${
+        params.toString() ? `?${params.toString()}` : ""
+      }`;
+      window.history.replaceState({}, "", clean);
+    } else if (params.get("githubError")) {
+      toast.error(`GitHub connection error (${params.get("githubError")})`);
+      params.delete("githubError");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  const handleQuickGitHubSync = async () => {
+    if (!resolvedTopicId || syncingGh) return;
+    setSyncingGh(true);
+    try {
+      const res = await fetch(`/api/kanban/${props.boardId}/github/sync`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topicId: resolvedTopicId, force: canEdit }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "GitHub sync failed");
+        return;
+      }
+      if (data.synced) {
+        dispatch(setTopic(props.boardId, resolvedTopicId));
+        emitKanbanMutation("github:sync", resolvedTopicId);
+        toast.success(
+          `Synced ${data.totalIssues ?? 0} GitHub issues (${data.created ?? 0} new, ${data.updated ?? 0} updated)`
+        );
+      } else {
+        toast.info("GitHub issues are already up to date.");
+      }
+    } finally {
+      setSyncingGh(false);
+    }
+  };
   const canManage = Boolean(access?.canManage);
   const boardTitle = access?.boardTitle || board?.title || props.title;
   const boardDescription =
@@ -60,6 +116,13 @@ export default function BoardHeader(props: BoardHeaderProps) {
         id: "invite",
         label: "Invite & manage people",
         value: "invite",
+      });
+      options.push({
+        id: "github",
+        label: githubLink
+          ? `GitHub (${githubLink.repoName})`
+          : "Connect GitHub Repo",
+        value: "github",
       });
     } else if (canEdit) {
       options.push({
@@ -99,6 +162,8 @@ export default function BoardHeader(props: BoardHeaderProps) {
           setShowEditModal(true);
         } else if (action === "invite") {
           setShowInviteModal(true);
+        } else if (action === "github") {
+          setShowGitHubModal(true);
         } else if (action === "copy-link") {
           try {
             await navigator.clipboard.writeText(window.location.href);
@@ -181,6 +246,61 @@ export default function BoardHeader(props: BoardHeaderProps) {
           >
             {props.title}
           </h4>
+
+          {githubLink && (
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                padding: "3px 8px",
+                borderRadius: "999px",
+                background: "rgba(28, 37, 46, 0.08)",
+                color: "#1c252e",
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                flexShrink: 0,
+              }}
+            >
+              <GitBranch size={12} />
+              <a
+                href={`https://github.com/${githubLink.repoFullName}/issues`}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  color: "inherit",
+                  textDecoration: "none",
+                  maxWidth: "140px",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {githubLink.repoFullName}
+              </a>
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={syncingGh}
+                  onClick={() => void handleQuickGitHubSync()}
+                  title="Sync GitHub Issues now"
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "#00a76f",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    padding: "2px",
+                  }}
+                >
+                  <RefreshCw
+                    size={12}
+                    className={syncingGh ? "animate-spin" : ""}
+                  />
+                </button>
+              )}
+            </div>
+          )}
 
           {access && !canEdit && (
             <span
@@ -306,6 +426,22 @@ export default function BoardHeader(props: BoardHeaderProps) {
         boardTitle={boardTitle}
         onClose={() => setShowInviteModal(false)}
       />
+
+      {resolvedTopicId && (
+        <GitHubIntegrationModal
+          open={showGitHubModal}
+          boardId={props.boardId}
+          topicId={resolvedTopicId}
+          columns={currentTopic?.columns || []}
+          currentLink={githubLink}
+          onClose={() => setShowGitHubModal(false)}
+          onSynced={(nextLink) => {
+            dispatch(kanbanActions.setGitHubLink(nextLink));
+            dispatch(setTopic(props.boardId, resolvedTopicId));
+            emitKanbanMutation("github:sync", resolvedTopicId);
+          }}
+        />
+      )}
     </>
   );
 }

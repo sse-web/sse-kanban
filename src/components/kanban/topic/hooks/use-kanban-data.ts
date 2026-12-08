@@ -15,6 +15,7 @@ export function useKanbanData(boardId: string, topicId: string) {
   const { user, socketToken } = getUserSession();
   const [remoteLocked, setRemoteLocked] = useState(false);
   const lastPreviewSeqRef = useRef(0);
+  const autoSyncedTopicRef = useRef<string | null>(null);
 
   const socket = useMemo(
     () =>
@@ -27,16 +28,47 @@ export function useKanbanData(boardId: string, topicId: string) {
     [socketToken, user?.id, user?.name, user?.image]
   );
 
-  const { board, currentTopic, isLoading } = useSelector(
+  const { board, currentTopic, isLoading, githubLink } = useSelector(
     (state) => state.kanban
   );
 
   useEffect(() => {
     if (boardId && topicId) {
+      autoSyncedTopicRef.current = null;
       dispatch(getBoard(boardId));
       dispatch(setTopic(boardId, topicId));
     }
   }, [dispatch, boardId, topicId]);
+
+  // Automatic GitHub Issue sync when a linked board/topic is opened
+  useEffect(() => {
+    if (!boardId || !topicId || !githubLink || !githubLink.autoSync) return;
+    if (autoSyncedTopicRef.current === `${topicId}:${githubLink.id}`) return;
+    autoSyncedTopicRef.current = `${topicId}:${githubLink.id}`;
+
+    let cancelled = false;
+    fetch(`/api/kanban/${boardId}/github/sync`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topicId, force: false }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (
+          !cancelled &&
+          data?.synced &&
+          ((data.created || 0) > 0 || (data.updated || 0) > 0)
+        ) {
+          dispatch(setTopic(boardId, topicId));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, boardId, topicId, githubLink]);
 
   useEffect(() => {
     if (!topicId) return;

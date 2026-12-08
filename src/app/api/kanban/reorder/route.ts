@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getServerSession } from "@/lib/auth";
 import { resolveBoardAccess, resolveBoardIdFromColumn } from "@/lib/board-access";
+import { pushTaskChangeToGitHub } from "@/lib/github-app";
 import type { IKanbanColumn } from "@/types";
 import { Prisma } from "@prisma/client";
 
@@ -45,6 +46,18 @@ export async function POST(req: NextRequest) {
           }
         }
       });
+
+      // Two-way sync: if any GitHub-linked task moved to/from doneColumnId, sync state to GitHub
+      const ghTasksToCheck = columns.flatMap((col) =>
+        (col.tasks || [])
+          .filter((t) => Boolean(t.githubIssueNumber))
+          .map((t) => ({ taskId: t.id, targetColumnId: col.id }))
+      );
+      if (ghTasksToCheck.length > 0) {
+        await Promise.all(
+          ghTasksToCheck.map((item) => pushTaskChangeToGitHub(item))
+        );
+      }
 
       return NextResponse.json({ success: true });
     } catch (error) {

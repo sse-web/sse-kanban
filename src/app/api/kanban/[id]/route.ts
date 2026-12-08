@@ -236,6 +236,7 @@ export async function DELETE(
   if (topicIds.length > 0) {
     await db.topic.deleteMany({ where: { id: { in: topicIds } } });
   }
+  await db.githubRepoLink.deleteMany({ where: { boardId } });
   await db.boardMember.deleteMany({ where: { boardId } });
   await db.board.delete({ where: { id: boardId } });
 

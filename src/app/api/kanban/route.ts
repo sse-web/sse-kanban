@@ -174,6 +174,7 @@ export async function DELETE(req: NextRequest) {
     await db.topic.deleteMany({ where: { id: { in: topicIds } } });
   }
 
+  await db.githubRepoLink.deleteMany({ where: { boardId: { in: boardIds } } });
   await db.boardMember.deleteMany({ where: { boardId: { in: boardIds } } });
   const deleted = await db.board.deleteMany({
     where: { id: { in: boardIds } },

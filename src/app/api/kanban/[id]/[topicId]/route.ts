@@ -38,6 +38,22 @@ export async function GET(
       omit: { userId: true, boardId: true },
       include: {
         user: { omit: SAFE_USER_OMIT },
+        githubLink: {
+          select: {
+            id: true,
+            installationId: true,
+            repoOwner: true,
+            repoName: true,
+            repoFullName: true,
+            openColumnId: true,
+            doneColumnId: true,
+            autoSync: true,
+            includeClosed: true,
+            twoWaySync: true,
+            lastSyncedAt: true,
+            lastSyncCount: true,
+          },
+        },
         columns: {
           orderBy: { position: "asc" },
           omit: { topicId: true },

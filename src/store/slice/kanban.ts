@@ -13,6 +13,7 @@ import type {
   IKanbanSubtask,
   IKanbanAccess,
   IKanbanAccessError,
+  IKanbanGitHubLink,
 } from "../../types";
 import { sort } from "../../utils/sort";
 import type { Priority } from "@prisma/client";
@@ -57,6 +58,7 @@ const initialState: IKanbanState = {
   error: null,
   accessError: null,
   access: null,
+  githubLink: null,
   board: null,
   currentTopic: null,
   currentTask: null,
@@ -87,6 +89,10 @@ const slice = createSlice({
 
     setBoardAccess(state, action: PayloadAction<IKanbanAccess | null>) {
       state.access = action.payload;
+    },
+
+    setGitHubLink(state, action: PayloadAction<IKanbanGitHubLink | null>) {
+      state.githubLink = action.payload;
     },
 
     updateBoardMetaSuccess(
@@ -132,12 +138,20 @@ const slice = createSlice({
 
     setCurrentTopic(
       state,
-      action: PayloadAction<IKanbanTopic & { access?: IKanbanAccess }>
+      action: PayloadAction<
+        IKanbanTopic & {
+          access?: IKanbanAccess;
+          githubLink?: IKanbanGitHubLink | null;
+        }
+      >
     ) {
       state.isLoading = false;
       state.accessError = null;
       if (action.payload.access) {
         state.access = action.payload.access;
+      }
+      if ("githubLink" in action.payload) {
+        state.githubLink = action.payload.githubLink ?? null;
       }
       state.currentTopic = {
         ...action.payload,
@@ -590,7 +604,7 @@ export function setTopic(boardId: string, topicId: string) {
   return async (dispatch: Dispatch) => {
     dispatch(actions.startLoading());
     try {
-      const response = await axios.get<IKanbanTopic & { access?: IKanbanAccess }>(
+      const response = await axios.get<IKanbanTopic & { access?: IKanbanAccess; githubLink?: IKanbanGitHubLink | null }>(
         `/api/kanban/${boardId}/${topicId}`
       );
       dispatch(actions.setCurrentTopic(response.data));

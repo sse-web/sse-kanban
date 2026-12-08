@@ -19,6 +19,7 @@ async function main() {
       prisma.task.deleteMany({}),
       prisma.column.deleteMany({}),
       prisma.topic.deleteMany({}),
+      prisma.githubRepoLink.deleteMany({}),
       prisma.boardMember.deleteMany({}),
       prisma.board.deleteMany({}),
     ]);

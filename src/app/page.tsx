@@ -680,6 +680,20 @@ export default function HomePage() {
         )}
       </main>
 
+      <footer className="border-t border-slate-400/20 bg-white/80">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-5 text-xs text-[#637381]">
+          <span>© {new Date().getFullYear()} SSE World · SSE Kanban</span>
+          <div className="flex items-center gap-4 font-semibold">
+            <Link href="/privacy" className="text-[#637381] no-underline hover:text-[#00a76f]">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="text-[#637381] no-underline hover:text-[#00a76f]">
+              Terms &amp; Conditions
+            </Link>
+          </div>
+        </div>
+      </footer>
+
       {/* Create Board Modal */}
       {showCreate && (
         <div

@@ -28,7 +28,8 @@ model User {
   topics        Topic[]
   taskAssignees TaskAssignee[]
   taskLikes     TaskLike[]
-  boardMembers  BoardMember[]
+  boardMembers        BoardMember[]
+  githubInstallations GithubInstallation[]
 
   @@unique([email])
   @@map("user")
@@ -87,7 +88,8 @@ model Board {
   user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   topic   Topic[]
-  members BoardMember[]
+  members     BoardMember[]
+  githubLinks GithubRepoLink[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -110,7 +112,8 @@ model Topic {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  columns   Column[]
+  columns    Column[]
+  githubLink GithubRepoLink?
 
   @@index([userId])
   @@index([boardId])
@@ -140,8 +143,13 @@ model Task {
   attachments String[]
   description String?
   due         DateTime[]
-  completed   Boolean
-  position    Int
+  completed          Boolean
+  position           Int
+  githubIssueId      String?
+  githubIssueNumber  Int?
+  githubIssueUrl     String?
+  githubState        String?
+  githubRepoFullName String?
 
   reporterId String
   reporter   User   @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
@@ -157,6 +165,7 @@ model Task {
 
   @@index([columnId, position])
   @@index([reporterId])
+  @@index([githubIssueId])
   @@map("task")
 }
 
@@ -239,4 +248,47 @@ model BoardMember {
   @@index([invitedUsername])
   @@index([invitedEmail])
   @@map("boardMember")
+}
+
+model GithubInstallation {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  installationId String   @unique
+  accountLogin   String
+  accountAvatar  String?
+  accountType    String   @default("User")
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+  @@map("githubInstallation")
+}
+
+model GithubRepoLink {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  boardId          String    @db.ObjectId
+  board            Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  topicId          String    @unique @db.ObjectId
+  topic            Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  installationId   String
+  repoId           String
+  repoOwner        String
+  repoName         String
+  repoFullName     String
+  openColumnId     String?   @db.ObjectId
+  doneColumnId     String?   @db.ObjectId
+  autoSync         Boolean   @default(true)
+  includeClosed    Boolean   @default(false)
+  twoWaySync       Boolean   @default(true)
+  connectedById    String
+  lastSyncedAt     DateTime?
+  lastSyncCount    Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([boardId])
+  @@index([repoFullName])
+  @@index([installationId])
+  @@map("githubRepoLink")
 }

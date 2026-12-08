@@ -1,6 +1,7 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { resolveBoardAccess, resolveBoardIdFromTask } from "@/lib/board-access";
+import { pushTaskChangeToGitHub } from "@/lib/github-app";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import type { Priority, Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -74,6 +75,17 @@ export async function PATCH(req: NextRequest) {
     omit: TASK_OMIT,
     include: TASK_INCLUDE,
   });
+
+  if (task.githubIssueNumber) {
+    await pushTaskChangeToGitHub({
+      taskId: task.id,
+      targetColumnId: targetColumnId || task.columnId,
+      title: data.name,
+      description: data.description,
+      labels: data.labels,
+      completed: data.completed,
+    });
+  }
 
   return NextResponse.json({ task });
 }
