@@ -143,6 +143,7 @@ export default function Columns({
               />
 
               {canEdit && (
+                <>
               <button
                 className="MuiButtonBase-root MuiIconButton-root MuiIconButton-colorInherit MuiIconButton-sizeSmall css-xliy90"
                 tabIndex={0}
@@ -236,6 +237,7 @@ export default function Columns({
                   ></path>
                 </svg>
               </button>
+                </>
               )}
 
               {canEdit && openMenu && menuPosition && (
