@@ -1,0 +1,14 @@
+import { getServerSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
+
+export async function POST(req: NextRequest) {
+  const session = await getServerSession(req);
+  if (!session?.user.id) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const { taskId, columnId } = await req.json();
+  await db.task.delete({ where: { id: taskId, columnId } });
+  return NextResponse.json({ message: "Task deleted" });
+}

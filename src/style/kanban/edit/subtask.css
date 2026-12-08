@@ -1,0 +1,379 @@
+/* Subtasks - Kanban Edit */
+.css-twecvs {
+  gap: calc(3 * var(--mui-spacing));
+  display: flex;
+  flex-direction: column;
+}
+
+.css-1yvgeqb {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 1rem;
+  color: var(--palette-text-primary);
+  box-sizing: border-box;
+  position: relative;
+  cursor: text;
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  --disabled-color: var(--palette-action-disabled);
+  line-height: 24px;
+}
+
+.css-1yvgeqb.Mui-disabled {
+  color: var(--palette-text-disabled);
+  cursor: default;
+}
+
+@media (max-width: 599.95px) {
+  .css-1yvgeqb {
+    line-height: 24px;
+  }
+}
+
+.css-1yvgeqb.Mui-disabled .MuiInputAdornment-root * {
+  color: var(--disabled-color);
+}
+
+.css-1yvgeqb.Mui-disabled .MuiInputBase-input {
+  -webkit-text-fill-color: var(--disabled-color);
+}
+
+.css-1yvgeqb.MuiInputBase-root {
+  padding-top: calc(0.75 * var(--mui-spacing));
+  padding-bottom: calc(0.75 * var(--mui-spacing));
+  border-radius: var(--shape-borderRadius);
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.55556;
+  border-width: 2px;
+  border-style: solid;
+  border-color: transparent;
+  transition: padding-left 300ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (min-width: 600px) {
+  .css-1yvgeqb.MuiInputBase-root {
+    font-size: 1.125rem;
+  }
+}
+
+.css-1yvgeqb.MuiInputBase-root.Mui-focused {
+  padding-left: calc(0.75 * var(--mui-spacing));
+  border-color: var(--palette-text-primary);
+}
+
+.css-1yvgeqb .MuiInputBase-input {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.55556;
+}
+
+@media (min-width: 600px) {
+  .css-1yvgeqb .MuiInputBase-input {
+    font-size: 1.125rem;
+  }
+}
+
+.css-12otq59 {
+  margin-top: 0px;
+  margin-right: 0px;
+  margin-left: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+  margin-bottom: var(--mui-spacing);
+}
+
+.css-r1tftk {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  height: 4px;
+  z-index: 0;
+  border-radius: 16px;
+}
+
+@media print {
+  .css-r1tftk {
+    print-color-adjust: exact;
+  }
+}
+
+.css-r1tftk::before {
+  content: "";
+  position: absolute;
+  inset: 0px;
+  background-color: currentcolor;
+  opacity: 0.3;
+}
+
+.css-r1tftk::before {
+  opacity: 0.24;
+}
+
+.css-r1tftk .MuiLinearProgress-bar2 {
+  opacity: 1;
+}
+
+.css-3zs2hl {
+  width: 100%;
+  position: absolute;
+  left: 0px;
+  bottom: 0px;
+  top: 0px;
+  transform-origin: left center;
+  background-color: currentcolor;
+  transition: transform 0.4s linear;
+  border-radius: inherit;
+}
+
+.css-1ytbthu {
+  display: flex;
+  flex-flow: column wrap;
+}
+
+.css-1xns2wo {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  cursor: pointer;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
+  margin-left: -11px;
+  margin-right: 16px;
+}
+
+.css-1xns2wo.Mui-disabled {
+  cursor: default;
+}
+
+.css-1xns2wo .MuiFormControlLabel-label.Mui-disabled {
+  color: var(--palette-text-disabled);
+}
+
+.css-1xns2wo .MuiFormControlLabel-label {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+}
+
+.css-6ov7ep {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  outline: 0px;
+  border: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  text-decoration: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  border-radius: 50%;
+  color: var(--palette-text-secondary);
+  padding: var(--mui-spacing);
+}
+
+.css-6ov7ep.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-6ov7ep {
+    print-color-adjust: exact;
+  }
+}
+
+.css-6ov7ep.Mui-checked,
+.css-6ov7ep.MuiCheckbox-indeterminate {
+  color: var(--palette-primary-main);
+}
+
+.css-6ov7ep.Mui-disabled {
+  color: var(--palette-action-disabled);
+}
+
+.css-qgieeu {
+  user-select: none;
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex-shrink: 0;
+  transition: fill 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  fill: currentcolor;
+  font-size: 1.25rem;
+}
+
+.css-j8yymo {
+  cursor: inherit;
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  top: 0px;
+  left: 0px;
+  margin: 0px;
+  padding: 0px;
+  z-index: 1;
+}
+
+.css-g4mmzg {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  outline: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  text-decoration: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: unset;
+  min-width: 64px;
+  border-radius: var(--shape-borderRadius);
+  border-width: 1px;
+  border-style: solid;
+  border-image: initial;
+  background-color: var(--variant-outlinedBg);
+  color: inherit;
+  --variant-containedBg: var(--palette-Button-inheritContainedBg);
+  box-shadow: none;
+  transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  border-color: var(--palette-shared-buttonOutlined);
+  --padding-y: 6px;
+  --padding-x: 12px;
+  min-height: 36px;
+  line-height: 1.71429;
+  padding-top: calc(var(--padding-y) - 4px);
+  padding-bottom: calc(var(--padding-y) - 4px);
+  align-self: flex-start;
+}
+
+.css-g4mmzg.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-g4mmzg {
+    print-color-adjust: exact;
+  }
+}
+
+.css-g4mmzg:hover {
+  text-decoration: none;
+}
+
+.css-g4mmzg.Mui-disabled {
+  color: var(--palette-action-disabled);
+}
+
+.css-g4mmzg.Mui-disabled {
+  border: 1px solid var(--palette-action-disabledBackground);
+}
+
+@media (hover: hover) {
+  .css-g4mmzg:hover {
+    --variant-containedBg: var(--palette-Button-inheritContainedHoverBg);
+    --variant-textBg: rgba(
+      var(--palette-text-primaryChannel) /
+        calc(var(--palette-action-hoverOpacity))
+    );
+    --variant-outlinedBg: rgba(
+      var(--palette-text-primaryChannel) /
+        calc(var(--palette-action-hoverOpacity))
+    );
+  }
+}
+
+.css-g4mmzg:hover {
+  box-shadow: none;
+}
+
+.css-g4mmzg.Mui-focusVisible {
+  box-shadow: none;
+}
+
+.css-g4mmzg:active {
+  box-shadow: none;
+}
+
+.css-g4mmzg.Mui-disabled {
+  box-shadow: none;
+}
+
+.css-g4mmzg.MuiButton-loading {
+  color: transparent;
+}
+
+.css-g4mmzg:hover {
+  border-color: currentcolor;
+  box-shadow: currentcolor 0px 0px 0px 0.75px;
+  background-color: color-mix(
+    in srgb,
+    currentColor calc(var(--palette-action-hoverOpacity) * 100%),
+    transparent
+  );
+}
+
+.css-g4mmzg:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-cveorv {
+  display: inherit;
+  margin-right: 8px;
+  margin-left: -4px;
+}
+
+.css-cveorv > :nth-of-type(1) {
+  font-size: 20px;
+}
+
+.css-4mb1j7 {
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+  inset: 0px;
+  border-radius: inherit;
+}
+

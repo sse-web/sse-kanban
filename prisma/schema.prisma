@@ -1,113 +1,198 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider     = "mongodb"
-  url          = env("DATABASE_URL")
-  relationMode = "prisma"
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
 }
 
 model User {
-  id       String  @id @default(auto()) @map("_id") @db.ObjectId
-  name     String?
-  email    String
-  password String
-  role     Role     @default(user)
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+  id               String         @id @map("_id")
+  name             String
+  email            String
+  emailVerified    Boolean        @default(false)
+  image            String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  username         String?
+  displayUsername  String?
+  twoFactorEnabled Boolean?       @default(false)
+  sseRole          String?        @default("member")
+  sseVerified      Boolean        @default(false)
 
-  Board    Board[]
+  board         Board[]
+  reportedTasks Task[]         @relation("Reporter")
+  comments      Comment[]
+  topics        Topic[]
+  taskAssignees TaskAssignee[]
+  taskLikes     TaskLike[]
+
   @@unique([email])
+  @@map("user")
 }
 
-model Comment {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+model Organization {
+  id        String   @id @map("_id")
+  name      String
+  slug      String
+  logo      String?
+  createdAt DateTime @default(now())
+  metadata  String?
+  boards    Board[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+
+// Kanban Models
+enum Priority {
+  low
+  medium
+  high
+}
+
+enum MessageType {
+  text
+  image
+}
+
+enum TopicStatus {
+  open
+  closed
+}
+
+enum BoardType {
+  topic
+  board
+}
+
+enum Visibility {
+  private
+  public
+  unlisted
+}
+
+model Board {
+  id             String        @id @default(auto()) @map("_id") @db.ObjectId
+  title          String
+  description    String        @default("")
+  type           BoardType     @default(board)
+  visibility     Visibility    @default(public)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  topic Topic[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([organizationId])
+  @@map("board")
+}
+
+model Topic {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
   name        String
-  avatarUrl   String
-  createdAt   DateTime
-  messageType String
-  message     String
-  Task        Task?    @relation(fields: [taskId], references: [id])
-  taskId      String?  @db.ObjectId
-  updatedAt              DateTime            @updatedAt
+  description String?
+  status      TopicStatus @default(open)
+
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boardId String @db.ObjectId
+  board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  columns   Column[]
+
+  @@index([userId])
+  @@index([boardId])
+  @@map("topic")
 }
 
-model Assignee {
-  id        String  @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  avatarUrl String
-  Task      Task?   @relation(fields: [taskId], references: [id])
-  taskId    String? @db.ObjectId
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
-}
+model Column {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  title     String
+  position  Int
+  topicId   String   @db.ObjectId
+  topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-model Reporter {
-  id        String @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  avatarUrl String
-  Task      Task[]
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+  @@index([topicId, position])
+  @@map("column")
 }
 
 model Task {
   id          String     @id @default(auto()) @map("_id") @db.ObjectId
-  reporter    Reporter   @relation(fields: [reporterId], references: [id])
-  reporterId  String     @db.ObjectId
   name        String
   labels      String[]
+  priority    Priority
   comments    Comment[]
-  assignee    Assignee[]
-  description String
-  due         DateTime[]
-  priority    String
   attachments String[]
-  status      String
-  columnId    String   @db.ObjectId
-  column      Column   @relation(fields: [columnId], references: [id])
-  order       Int
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+  description String?
+  due         DateTime[]
+  completed   Boolean
+  position    Int
 
+  reporterId String
+  reporter   User   @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  columnId   String @db.ObjectId
+  column     Column @relation(fields: [columnId], references: [id], onDelete: Cascade)
+
+  assignee TaskAssignee[]
+
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  taskLikes TaskLike[]
+
+  @@index([columnId, position])
   @@index([reporterId])
+  @@map("task")
 }
 
-model Column {
-  id      String  @id @default(auto()) @map("_id") @db.ObjectId
-  name    String
-  Board   Board  @relation(fields: [boardId], references: [id])
-  boardId String @db.ObjectId
-  tasks   Task[]
-  order   Int
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+model TaskLike {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  taskId String @db.ObjectId
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([id])
+  @@index([taskId, userId])
+  @@map("taskLikes")
 }
 
-model Board {
-  id      String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId  String   @db.ObjectId
-  tasks   Json
-  name    String
-  columnsIds Column[]
-  column     String[]  @db.ObjectId
-  user    User     @relation(fields: [userId], references: [id])
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+model TaskAssignee {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  taskId String @db.ObjectId
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([taskId, userId])
+  @@index([taskId])
   @@index([userId])
+  @@map("taskAssignee")
 }
 
-enum Role {
-  user
-  admin
+model Comment {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  messageType MessageType
+  message     String
+  taskId      String      @db.ObjectId
+  task        Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User        @relation(fields: [userId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([taskId])
+  @@index([userId])
+  @@map("comment")
 }

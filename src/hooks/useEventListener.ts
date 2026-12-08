@@ -1,8 +1,14 @@
-import { RefObject, useEffect, useRef, useLayoutEffect } from 'react';
+import { useEffect, useRef } from "react";
+import type { RefObject } from "react";
+import { useIsomorphicLayoutEffect } from "./useIsomorphicLayoutEffect";
 
-// ----------------------------------------------------------------------
-
-const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+// MediaQueryList Event based useEventListener interface
+function useEventListener<K extends keyof MediaQueryListEventMap>(
+  eventName: K,
+  handler: (event: MediaQueryListEventMap[K]) => void,
+  element: RefObject<MediaQueryList>,
+  options?: boolean | AddEventListenerOptions
+): void;
 
 // Window Event based useEventListener interface
 function useEventListener<K extends keyof WindowEventMap>(
@@ -14,11 +20,15 @@ function useEventListener<K extends keyof WindowEventMap>(
 
 // Element Event based useEventListener interface
 function useEventListener<
-  K extends keyof HTMLElementEventMap,
-  T extends HTMLElement = HTMLDivElement
+  K extends keyof HTMLElementEventMap & keyof SVGElementEventMap,
+  T extends Element = K extends keyof HTMLElementEventMap
+    ? HTMLDivElement
+    : SVGElement
 >(
   eventName: K,
-  handler: (event: HTMLElementEventMap[K]) => void,
+  handler:
+    | ((event: HTMLElementEventMap[K]) => void)
+    | ((event: SVGElementEventMap[K]) => void),
   element: RefObject<T>,
   options?: boolean | AddEventListenerOptions
 ): void;
@@ -33,11 +43,19 @@ function useEventListener<K extends keyof DocumentEventMap>(
 
 function useEventListener<
   KW extends keyof WindowEventMap,
-  KH extends keyof HTMLElementEventMap,
-  T extends HTMLElement | void = void
+  KH extends keyof HTMLElementEventMap & keyof SVGElementEventMap,
+  KM extends keyof MediaQueryListEventMap,
+  T extends HTMLElement | SVGAElement | MediaQueryList = HTMLElement
 >(
-  eventName: KW | KH,
-  handler: (event: WindowEventMap[KW] | HTMLElementEventMap[KH] | Event) => void,
+  eventName: KW | KH | KM,
+  handler: (
+    event:
+      | WindowEventMap[KW]
+      | HTMLElementEventMap[KH]
+      | SVGElementEventMap[KH]
+      | MediaQueryListEventMap[KM]
+      | Event
+  ) => void,
   element?: RefObject<T>,
   options?: boolean | AddEventListenerOptions
 ) {
@@ -50,22 +68,22 @@ function useEventListener<
 
   useEffect(() => {
     // Define the listening target
-    const targetElement: T | Window = element?.current || window;
-    if (!(targetElement && targetElement.addEventListener)) {
-      return;
-    }
+    const targetElement: T | Window = element?.current ?? window;
+
+    if (!(targetElement && targetElement.addEventListener)) return;
 
     // Create event listener that calls handler function stored in ref
-    const eventListener: typeof handler = (event) => savedHandler.current(event);
+    const listener: typeof handler = (event) => {
+      savedHandler.current(event);
+    };
 
-    targetElement.addEventListener(eventName, eventListener, options);
+    targetElement.addEventListener(eventName, listener, options);
 
     // Remove event listener on cleanup
-    // eslint-disable-next-line consistent-return
     return () => {
-      targetElement.removeEventListener(eventName, eventListener);
+      targetElement.removeEventListener(eventName, listener, options);
     };
   }, [eventName, element, options]);
 }
 
-export default useEventListener;
+export { useEventListener };

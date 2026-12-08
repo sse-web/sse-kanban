@@ -1,31 +1,36 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+"use client";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+import "../style/main.css";
+import { SessionProvider } from "@/context/session";
+import { useEffect } from "react";
+import Sonner from "@/components/others/sonner";
+import { DeleteModalProvider } from "@/context/delete-modal";
+import { GlobalSelectProvider } from "@/components/others/mui/select";
+import { ModalProvider } from "@/context/modal";
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-export const metadata: Metadata = {
-  title: "SSE Kanban",
-  description: "SSE Kanban | SSE Universe",
-};
-
-export default function RootLayout({
+export default function ({
   children,
-}: Readonly<React.PropsWithChildren>) {
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+  }, []);
+
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
+    <html>
+      <body cz-shortcut-listen="true" suppressHydrationWarning>
+        <SessionProvider>
+          <Sonner>
+            <ModalProvider>
+              <DeleteModalProvider>
+                <GlobalSelectProvider>{children}</GlobalSelectProvider>
+              </DeleteModalProvider>
+            </ModalProvider>
+          </Sonner>
+        </SessionProvider>
       </body>
     </html>
   );

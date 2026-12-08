@@ -1,0 +1,1610 @@
+/* React Day Picker CSS */
+.rdp-root {
+  --rdp-accent-color: blue; /* The accent color used for selected days and UI elements. */
+  --rdp-accent-background-color: #f0f0ff; /* The accent background color used for selected days and UI elements. */
+
+  --rdp-day-height: 44px; /* The height of the day cells. */
+  --rdp-day-width: 44px; /* The width of the day cells. */
+
+  --rdp-day_button-border-radius: 100%; /* The border radius of the day cells. */
+  --rdp-day_button-border: 2px solid transparent; /* The border of the day cells. */
+  --rdp-day_button-height: 42px; /* The height of the day cells. */
+  --rdp-day_button-width: 42px; /* The width of the day cells. */
+
+  --rdp-selected-border: 2px solid var(--rdp-accent-color); /* The border of the selected days. */
+  --rdp-disabled-opacity: 0.5; /* The opacity of the disabled days. */
+  --rdp-outside-opacity: 0.75; /* The opacity of the days outside the current month. */
+  --rdp-today-color: var(
+    --rdp-accent-color
+  ); /* The color of the today's date. */
+
+  --rdp-dropdown-gap: 0.5rem; /* The gap between the dropdowns used in the month captons. */
+
+  --rdp-months-gap: 2rem; /* The gap between the months in the multi-month view. */
+
+  --rdp-nav_button-disabled-opacity: 0.5; /* The opacity of the disabled navigation buttons. */
+  --rdp-nav_button-height: 2.25rem; /* The height of the navigation buttons. */
+  --rdp-nav_button-width: 2.25rem; /* The width of the navigation buttons. */
+  --rdp-nav-height: 2.75rem; /* The height of the navigation bar. */
+
+  --rdp-range_middle-background-color: var(
+    --rdp-accent-background-color
+  ); /* The color of the background for days in the middle of a range. */
+  --rdp-range_middle-color: inherit; /* The color of the range text. */
+
+  --rdp-range_start-color: white; /* The color of the range text. */
+  --rdp-range_start-background: linear-gradient(
+    var(--rdp-gradient-direction),
+    transparent 50%,
+    var(--rdp-range_middle-background-color) 50%
+  ); /* Used for the background of the start of the selected range. */
+  --rdp-range_start-date-background-color: var(
+    --rdp-accent-color
+  ); /* The background color of the date when at the start of the selected range. */
+
+  --rdp-range_end-background: linear-gradient(
+    var(--rdp-gradient-direction),
+    var(--rdp-range_middle-background-color) 50%,
+    transparent 50%
+  ); /* Used for the background of the end of the selected range. */
+  --rdp-range_end-color: white; /* The color of the range text. */
+  --rdp-range_end-date-background-color: var(
+    --rdp-accent-color
+  ); /* The background color of the date when at the end of the selected range. */
+
+  --rdp-week_number-border-radius: 100%; /* The border radius of the week number. */
+  --rdp-week_number-border: 2px solid transparent; /* The border of the week number. */
+
+  --rdp-week_number-height: var(
+    --rdp-day-height
+  ); /* The height of the week number cells. */
+  --rdp-week_number-opacity: 0.75; /* The opacity of the week number. */
+  --rdp-week_number-width: var(
+    --rdp-day-width
+  ); /* The width of the week number cells. */
+  --rdp-weeknumber-text-align: center; /* The text alignment of the weekday cells. */
+
+  --rdp-weekday-opacity: 0.75; /* The opacity of the weekday. */
+  --rdp-weekday-padding: 0.5rem 0rem; /* The padding of the weekday. */
+  --rdp-weekday-text-align: center; /* The text alignment of the weekday cells. */
+
+  --rdp-gradient-direction: 90deg;
+
+  --rdp-animation_duration: 0.3s;
+  --rdp-animation_timing: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.rdp-root[dir="rtl"] {
+  --rdp-gradient-direction: -90deg;
+}
+
+.rdp-root[data-broadcast-calendar="true"] {
+  --rdp-outside-opacity: unset;
+}
+
+/* Root of the component. */
+.rdp-root {
+  position: relative; /* Required to position the navigation toolbar. */
+  box-sizing: border-box;
+}
+
+.rdp-root * {
+  box-sizing: border-box;
+}
+
+.rdp-day {
+  width: var(--rdp-day-width);
+  height: var(--rdp-day-height);
+  text-align: center;
+}
+
+.rdp-day_button {
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  justify-content: center;
+  align-items: center;
+  display: flex;
+
+  width: var(--rdp-day_button-width);
+  height: var(--rdp-day_button-height);
+  border: var(--rdp-day_button-border);
+  border-radius: var(--rdp-day_button-border-radius);
+}
+
+.rdp-day_button:disabled {
+  cursor: revert;
+}
+
+.rdp-caption_label {
+  z-index: 1;
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+
+  white-space: nowrap;
+  border: 0;
+}
+
+.rdp-dropdown:focus-visible ~ .rdp-caption_label {
+  outline: 5px auto Highlight;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: backward compatibility */
+  outline: 5px auto -webkit-focus-ring-color;
+}
+
+.rdp-button_next,
+.rdp-button_previous {
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  -moz-appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  appearance: none;
+
+  width: var(--rdp-nav_button-width);
+  height: var(--rdp-nav_button-height);
+}
+
+.rdp-button_next:disabled,
+.rdp-button_next[aria-disabled="true"],
+.rdp-button_previous:disabled,
+.rdp-button_previous[aria-disabled="true"] {
+  cursor: revert;
+
+  opacity: var(--rdp-nav_button-disabled-opacity);
+}
+
+.rdp-chevron {
+  display: inline-block;
+  /* fill: var(--rdp-accent-color); */
+  fill: var(--palette-action-active);
+}
+
+.rdp-root[dir="rtl"] .rdp-nav .rdp-chevron {
+  transform: rotate(180deg);
+  transform-origin: 50%;
+}
+
+.rdp-dropdowns {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rdp-dropdown-gap);
+}
+.rdp-dropdown {
+  z-index: 2;
+
+  /* Reset */
+  opacity: 0;
+  appearance: none;
+  position: absolute;
+  inset-block-start: 0;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: inherit;
+  border: none;
+  line-height: inherit;
+}
+
+.rdp-dropdown_root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.rdp-dropdown_root[data-disabled="true"] .rdp-chevron {
+  opacity: var(--rdp-disabled-opacity);
+}
+
+.rdp-month_caption {
+  display: flex;
+  align-content: center;
+  height: var(--rdp-nav-height);
+  font-weight: bold;
+  font-size: large;
+}
+
+.rdp-root[data-nav-layout="around"] .rdp-month,
+.rdp-root[data-nav-layout="after"] .rdp-month {
+  position: relative;
+}
+
+.rdp-root[data-nav-layout="around"] .rdp-month_caption {
+  justify-content: center;
+  margin-inline-start: var(--rdp-nav_button-width);
+  margin-inline-end: var(--rdp-nav_button-width);
+  position: relative;
+}
+
+.rdp-root[data-nav-layout="around"] .rdp-button_previous {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  height: var(--rdp-nav-height);
+  display: inline-flex;
+}
+
+.rdp-root[data-nav-layout="around"] .rdp-button_next {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  height: var(--rdp-nav-height);
+  display: inline-flex;
+  justify-content: center;
+}
+
+.rdp-months {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rdp-months-gap);
+  max-width: fit-content;
+}
+
+.rdp-month_grid {
+  border-collapse: collapse;
+}
+
+.rdp-nav {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+
+  display: flex;
+  align-items: center;
+
+  height: var(--rdp-nav-height);
+}
+
+.rdp-weekday {
+  opacity: var(--rdp-weekday-opacity);
+  padding: var(--rdp-weekday-padding);
+  font-weight: 500;
+  font-size: smaller;
+  text-align: var(--rdp-weekday-text-align);
+  text-transform: var(--rdp-weekday-text-transform);
+}
+
+.rdp-week_number {
+  opacity: var(--rdp-week_number-opacity);
+  font-weight: 400;
+  font-size: small;
+  height: var(--rdp-week_number-height);
+  width: var(--rdp-week_number-width);
+  border: var(--rdp-week_number-border);
+  border-radius: var(--rdp-week_number-border-radius);
+  text-align: var(--rdp-weeknumber-text-align);
+}
+
+/* DAY MODIFIERS */
+.rdp-today:not(.rdp-outside) {
+  /* color: var(--rdp-today-color); */
+  color: var(--palette-primary-main);
+}
+
+.rdp-selected {
+  font-weight: bold;
+  font-size: large;
+}
+
+.rdp-selected .rdp-day_button {
+  /* border: var(--rdp-selected-border); */
+  background-color: var(--palette-primary-main);
+  color: var(--palette-primary-contrastText);
+  font-weight: 500;
+  border-radius: 100%;
+}
+
+.rdp-outside {
+  opacity: var(--rdp-outside-opacity);
+}
+
+.rdp-disabled:not(.rdp-selected) {
+  opacity: var(--rdp-disabled-opacity);
+}
+
+.rdp-hidden {
+  visibility: hidden;
+  color: var(--rdp-range_start-color);
+}
+
+.rdp-range_start {
+  background: var(--rdp-range_start-background);
+}
+
+.rdp-range_start .rdp-day_button {
+  background-color: var(--rdp-range_start-date-background-color);
+  color: var(--rdp-range_start-color);
+}
+
+.rdp-range_middle {
+  background-color: var(--rdp-range_middle-background-color);
+}
+
+.rdp-range_middle .rdp-day_button {
+  border: unset;
+  border-radius: unset;
+  color: var(--rdp-range_middle-color);
+}
+
+.rdp-range_end {
+  background: var(--rdp-range_end-background);
+  color: var(--rdp-range_end-color);
+}
+
+.rdp-range_end .rdp-day_button {
+  color: var(--rdp-range_start-color);
+  background-color: var(--rdp-range_end-date-background-color);
+}
+
+.rdp-range_start.rdp-range_end {
+  background: revert;
+}
+
+.rdp-focusable {
+  cursor: pointer;
+}
+
+@keyframes rdp-slide_in_left {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes rdp-slide_in_right {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes rdp-slide_out_left {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes rdp-slide_out_right {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.rdp-weeks_before_enter {
+  animation: rdp-slide_in_left var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-weeks_before_exit {
+  animation: rdp-slide_out_left var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-weeks_after_enter {
+  animation: rdp-slide_in_right var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-weeks_after_exit {
+  animation: rdp-slide_out_right var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-root[dir="rtl"] .rdp-weeks_after_enter {
+  animation: rdp-slide_in_left var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-root[dir="rtl"] .rdp-weeks_before_exit {
+  animation: rdp-slide_out_right var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-root[dir="rtl"] .rdp-weeks_before_enter {
+  animation: rdp-slide_in_right var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-root[dir="rtl"] .rdp-weeks_after_exit {
+  animation: rdp-slide_out_left var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+@keyframes rdp-fade_in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rdp-fade_out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.rdp-caption_after_enter {
+  animation: rdp-fade_in var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-caption_after_exit {
+  animation: rdp-fade_out var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-caption_before_enter {
+  animation: rdp-fade_in var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+.rdp-caption_before_exit {
+  animation: rdp-fade_out var(--rdp-animation_duration)
+    var(--rdp-animation_timing) forwards;
+}
+
+/* React Kanban Edit */
+.css-u6dhof {
+  position: fixed;
+  z-index: var(--zIndex-modal);
+  inset: 0px;
+}
+
+@media print {
+  .css-u6dhof {
+    position: absolute !important;
+  }
+}
+
+.css-u6dhof .MuiDialog-container {
+  outline: 0px;
+}
+
+.css-u6dhof .MuiDialog-paper {
+  outline: 0px;
+  min-width: 320px;
+}
+
+.css-1wrnn7n {
+  position: fixed;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  inset: 0px;
+  -webkit-tap-highlight-color: transparent;
+  background-color: rgba(var(--palette-grey-800Channel) / 48%);
+  z-index: -1;
+}
+
+.css-fh1hs4 {
+  height: 100%;
+  outline: 0px;
+  display: flex;
+  -webkit-box-pack: center;
+  justify-content: center;
+  -webkit-box-align: center;
+  align-items: center;
+}
+
+@media print {
+  .css-fh1hs4 {
+    height: auto;
+  }
+}
+
+.css-1d827xe {
+  position: relative;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 64px);
+  max-width: 444px;
+  width: calc(100% - 64px);
+  margin: calc(2 * var(--mui-spacing));
+  box-shadow: var(--customShadows-dialog);
+  border-radius: 16px;
+}
+
+@media print {
+  .css-1d827xe {
+    overflow-y: visible;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 507.95px) {
+  .css-1d827xe.MuiDialog-paperScrollBody {
+    max-width: calc(100% - 64px);
+  }
+}
+
+.css-qmlz7y {
+  background-color: var(--palette-background-paper);
+  color: var(--palette-text-primary);
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  background-image: none;
+  position: relative;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 64px);
+  max-width: 444px;
+  width: calc(100% - 64px);
+  margin: calc(2 * var(--mui-spacing));
+  box-shadow: var(--customShadows-dialog);
+  border-radius: 16px;
+}
+
+@media print {
+  .css-qmlz7y {
+    overflow-y: visible;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 507.95px) {
+  .css-qmlz7y.MuiDialog-paperScrollBody {
+    max-width: calc(100% - 64px);
+  }
+}
+
+.css-17fc4zl {
+  flex: 0 0 auto;
+  padding: calc(3 * var(--mui-spacing));
+}
+
+.css-m7rrb6 {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.55556;
+  flex: 0 0 auto;
+  padding: calc(3 * var(--mui-spacing));
+}
+
+@media (min-width: 600px) {
+  .css-m7rrb6 {
+    font-size: 1.125rem;
+  }
+}
+
+.css-fgcthu {
+  flex: 1 1 auto;
+  padding: 0px calc(3 * var(--mui-spacing));
+  gap: calc(3 * var(--mui-spacing));
+  display: flex;
+  overflow: unset;
+  flex-direction: column;
+}
+
+.MuiDialogTitle-root + .css-fgcthu {
+  padding-top: 0px;
+}
+
+.css-fgcthu .MuiDateCalendar-root {
+  border-radius: calc(2 * var(--shape-borderRadius));
+  border: dashed 1px var(--palette-divider);
+}
+
+.css-b7g45v {
+  max-width: 100%;
+}
+
+.css-b7g45v
+  .MuiInputLabel-root[data-shrink="false"]
+  + .MuiPickersInputBase-root
+  > .MuiPickersSectionList-root {
+  opacity: 0;
+}
+
+.css-s3gh7g {
+  display: inline-flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0px;
+  padding: 0px;
+  margin: 0px;
+  border: 0px;
+  vertical-align: top;
+  width: 100%;
+  max-width: 100%;
+}
+
+.css-s3gh7g
+  .MuiInputLabel-root[data-shrink="false"]
+  + .MuiPickersInputBase-root
+  > .MuiPickersSectionList-root {
+  opacity: 0;
+}
+
+.css-1rby95w {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform-origin: left top;
+  transition: color 200ms cubic-bezier(0, 0, 0.2, 1),
+    transform 200ms cubic-bezier(0, 0, 0.2, 1),
+    max-width 200ms cubic-bezier(0, 0, 0.2, 1);
+  z-index: 1;
+  user-select: none;
+  pointer-events: auto;
+  max-width: calc(133% - 32px);
+  transform: translate(14px, -9px) scale(0.75);
+  font-weight: 600;
+}
+
+.css-1rby95w.Mui-focused:not(.Mui-error) {
+  color: inherit;
+}
+
+.css-1qki3ts {
+  color: var(--palette-text-secondary);
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-size: 1rem;
+  line-height: 1.4375em;
+  padding: 0px;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform-origin: left top;
+  transition: color 200ms cubic-bezier(0, 0, 0.2, 1),
+    transform 200ms cubic-bezier(0, 0, 0.2, 1),
+    max-width 200ms cubic-bezier(0, 0, 0.2, 1);
+  z-index: 1;
+  user-select: none;
+  pointer-events: auto;
+  max-width: calc(133% - 32px);
+  transform: translate(14px, -9px) scale(0.75);
+  font-weight: 600;
+}
+
+.css-1qki3ts.Mui-focused {
+  color: var(--palette-primary-main);
+}
+
+.css-1qki3ts.Mui-disabled {
+  color: var(--palette-text-disabled);
+}
+
+.css-1qki3ts.Mui-error {
+  color: var(--palette-error-main);
+}
+
+.css-1qki3ts.Mui-disabled {
+  color: var(--palette-action-disabled);
+}
+
+.css-1qki3ts.Mui-focused {
+  color: var(--palette-text-secondary);
+}
+
+.css-1qki3ts.Mui-focused:not(.Mui-error) {
+  color: inherit;
+}
+
+.css-sq6j17 {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 1rem;
+  color: var(--palette-text-primary);
+  cursor: text;
+  display: flex;
+  -webkit-box-pack: start;
+  justify-content: flex-start;
+  -webkit-box-align: center;
+  align-items: center;
+  position: relative;
+  box-sizing: border-box;
+  letter-spacing: 0.00938em;
+  width: 100%;
+  --disabled-color: var(--palette-action-disabled);
+  line-height: 24px;
+  padding: 0px 14px;
+  border-radius: var(--shape-borderRadius);
+}
+
+@media (max-width: 599.95px) {
+  .css-sq6j17 {
+    line-height: 24px;
+  }
+}
+
+.css-sq6j17.Mui-disabled .MuiInputAdornment-root * {
+  color: var(--disabled-color);
+}
+
+.css-sq6j17.Mui-disabled .MuiPickersSectionList-root span {
+  color: var(--disabled-color);
+}
+
+.css-sq6j17:hover .MuiPickersOutlinedInput-notchedOutline {
+  border-color: var(--palette-text-primary);
+}
+
+@media (hover: none) {
+  .css-sq6j17:hover .MuiPickersOutlinedInput-notchedOutline {
+    border-color: rgba(var(--palette-common-onBackgroundChannel) / 0.23);
+  }
+}
+
+.css-sq6j17.Mui-focused .MuiPickersOutlinedInput-notchedOutline {
+  border-style: solid;
+  border-width: 2px;
+}
+
+.css-sq6j17.Mui-disabled .MuiPickersOutlinedInput-notchedOutline {
+  border-color: var(--palette-action-disabled);
+}
+
+.css-sq6j17.Mui-disabled * {
+  color: var(--palette-action-disabled);
+}
+
+.css-sq6j17.Mui-error .MuiPickersOutlinedInput-notchedOutline {
+  border-color: var(--palette-error-main);
+}
+
+.css-sq6j17.Mui-focused:not(.Mui-error)
+  .MuiPickersOutlinedInput-notchedOutline {
+  border-color: var(--palette-primary-main);
+}
+
+.css-sq6j17.Mui-focused:not(.Mui-error)
+  .MuiPickersOutlinedInput-notchedOutline {
+  border-color: var(--palette-text-primary);
+}
+
+.css-sq6j17.Mui-disabled .MuiPickersOutlinedInput-notchedOutline {
+  border-color: var(--palette-action-disabledBackground);
+}
+
+.css-13xxp40 {
+  direction: ltr;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  -webkit-box-flex: 1;
+  flex-grow: 1;
+  outline: none;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  letter-spacing: inherit;
+  width: 182px;
+  font-size: 0.9375rem;
+  line-height: 24px;
+  padding: 16px 0px;
+}
+
+@media (max-width: 599.95px) {
+  .css-13xxp40 {
+    font-size: 1rem;
+    line-height: 24px;
+  }
+}
+
+.css-13xxp40 span {
+  line-height: inherit;
+}
+
+.css-1658xd1 {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-size: inherit;
+  letter-spacing: inherit;
+  line-height: 1.4375em;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.css-1wrzzxc {
+  white-space: pre;
+  letter-spacing: inherit;
+}
+
+.css-1ftsc76 {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  line-height: 1.4375em;
+  letter-spacing: inherit;
+  width: fit-content;
+  outline: none;
+}
+
+.css-19y70k0 {
+  display: flex;
+  max-height: 2em;
+  -webkit-box-align: center;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--palette-action-active);
+  margin-left: 8px;
+}
+
+.css-9qvw4v {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  outline: 0px;
+  border: 0px;
+  margin: 0px -12px 0px 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  text-decoration: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  text-align: center;
+  flex: 0 0 auto;
+  font-size: 1.5rem;
+  padding: 8px;
+  border-radius: 50%;
+  color: var(--palette-action-active);
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --IconButton-hoverBg: rgba(
+    var(--palette-action-activeChannel) /
+      calc(var(--palette-action-hoverOpacity))
+  );
+}
+
+.css-9qvw4v.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-9qvw4v {
+    print-color-adjust: exact;
+  }
+}
+
+.css-9qvw4v:hover {
+  background-color: var(--IconButton-hoverBg);
+}
+
+@media (hover: none) {
+  .css-9qvw4v:hover {
+    background-color: transparent;
+  }
+}
+
+.css-9qvw4v.Mui-disabled {
+  background-color: transparent;
+  color: var(--palette-action-disabled);
+}
+
+.css-9qvw4v.MuiIconButton-loading {
+  color: transparent;
+}
+
+.css-mz9m0q {
+  user-select: none;
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex-shrink: 0;
+  transition: fill 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  fill: currentcolor;
+  font-size: 1.5rem;
+}
+
+.css-17u2tlk {
+  text-align: left;
+  position: absolute;
+  inset: -5px 0px 0px;
+  margin: 0px;
+  padding: 0px 8px;
+  pointer-events: none;
+  border-radius: inherit;
+  border-style: solid;
+  border-width: 1px;
+  overflow: hidden;
+  min-width: 0%;
+  border-color: var(--palette-shared-inputOutlined);
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.css-kg5swy {
+  float: unset;
+  width: auto;
+  overflow: hidden;
+  display: block;
+  padding: 0px;
+  height: 11px;
+  font-size: 0.75em;
+  visibility: hidden;
+  white-space: nowrap;
+  max-width: 100%;
+  transition: max-width 100ms cubic-bezier(0, 0, 0.2, 1) 50ms;
+}
+
+.css-kg5swy > span {
+  padding-left: 5px;
+  padding-right: 5px;
+  display: inline-block;
+  opacity: 0;
+  visibility: visible;
+}
+
+.css-1sgfm5s {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-size: inherit;
+}
+
+.css-1ftw2zb {
+  border: 0px;
+  clip: rect(0px, 0px, 0px, 0px);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0px;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.css-1pmnzff {
+  color: var(--palette-text-secondary);
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: left;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  gap: calc(0.5 * var(--mui-spacing));
+  margin: calc(0.75 * var(--mui-spacing)) calc(1.5 * var(--mui-spacing)) 0px
+    calc(1.5 * var(--mui-spacing));
+  padding-left: calc(2 * var(--mui-spacing));
+  padding-right: calc(2 * var(--mui-spacing));
+}
+
+.css-1pmnzff.Mui-disabled {
+  color: var(--palette-text-disabled);
+}
+
+.css-1pmnzff.Mui-error {
+  color: var(--palette-error-main);
+}
+
+.css-1pmnzff > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.css-1m6imig {
+  background-color: var(--palette-background-paper);
+  color: var(--palette-text-primary);
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  background-image: none;
+  position: relative;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 64px);
+  max-width: 600px;
+  margin: calc(2 * var(--mui-spacing));
+  box-shadow: var(--customShadows-dialog);
+  border-radius: 16px;
+}
+
+@media print {
+  .css-1m6imig {
+    overflow-y: visible;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 663.95px) {
+  .css-1m6imig.MuiDialog-paperScrollBody {
+    max-width: calc(100% - 64px);
+  }
+}
+
+.css-154ra1s:first-of-type {
+  padding: 0px;
+}
+
+.css-1ohqmo {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0px calc(3 * var(--mui-spacing));
+}
+
+.MuiDialogTitle-root + .css-1ohqmo {
+  padding-top: 0px;
+}
+
+.css-1ohqmo:first-of-type {
+  padding: 0px;
+}
+
+.css-16juibx {
+  display: grid;
+  grid-auto-columns: max-content auto max-content;
+  grid-auto-rows: max-content auto max-content;
+}
+
+.css-16juibx .MuiPickersLayout-actionBar {
+  grid-area: 3 / 1 / auto / 4;
+}
+
+.css-16juibx .MuiPickersLayout-toolbar {
+  grid-area: 1 / 2 / auto / 4;
+}
+
+.css-16juibx .MuiPickersLayout-shortcuts {
+  grid-area: 2 / 1 / 3;
+}
+
+.css-13n3bo4 {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  -webkit-box-pack: justify;
+  justify-content: space-between;
+  padding: calc(2 * var(--mui-spacing)) calc(3 * var(--mui-spacing));
+}
+
+.css-krtlu {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-transform: uppercase;
+  color: var(--palette-text-secondary);
+}
+
+.css-1r01p5b {
+  display: flex;
+  flex-flow: wrap;
+  width: 100%;
+  flex: 1 1 0%;
+  -webkit-box-pack: justify;
+  justify-content: space-between;
+  -webkit-box-align: center;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.css-ne5cvt {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  text-align: var(--Typography-textAlign);
+}
+
+@media (min-width: 900px) {
+  .css-ne5cvt {
+    font-size: 1.5rem;
+  }
+}
+
+.css-1nc6gt7 {
+  grid-area: 2 / 2 / auto / 4;
+  display: flex;
+  flex-direction: column;
+  padding: calc(2 * var(--mui-spacing)) calc(2 * var(--mui-spacing));
+}
+
+.css-1htpvi0 {
+  padding: calc(2 * var(--mui-spacing));
+}
+
+.css-1htpvi0 > :not(:first-of-type) {
+  margin-left: var(--mui-spacing);
+}
+
+.css-1htpvi0 .MuiButton-root:last-of-type {
+  color: var(--palette-common-white);
+  background-color: var(--palette-grey-800);
+}
+
+:where([data-color-scheme="dark"]) .css-1htpvi0 .MuiButton-root:last-of-type {
+  color: var(--palette-grey-800);
+  background-color: var(--palette-common-white);
+}
+
+.css-1htpvi0 .MuiButton-root:last-of-type:hover {
+  background-color: var(--palette-grey-700);
+  box-shadow: var(--customShadows-z8);
+}
+
+:where([data-color-scheme="dark"])
+  .css-1htpvi0
+  .MuiButton-root:last-of-type:hover {
+  background-color: var(--palette-grey-400);
+}
+
+.css-w6tl5u {
+  overflow: hidden;
+  width: 320px;
+  max-height: 336px;
+  margin: 0px auto;
+  display: flex;
+  flex-direction: column;
+  height: 336px;
+}
+
+.css-mdccah {
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  margin-top: 12px;
+  margin-bottom: 4px;
+  padding-left: 24px;
+  padding-right: 12px;
+  max-height: 40px;
+  min-height: 40px;
+}
+
+.css-1je0a4m {
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: end;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: calc(2 * var(--mui-spacing));
+}
+
+.css-1je0a4m > :not(:first-of-type) {
+  margin-left: calc(1.5 * var(--mui-spacing));
+}
+
+.css-1je0a4m > :not(:first-of-type) {
+  margin-left: var(--mui-spacing);
+}
+
+.css-1je0a4m .MuiButton-root:last-of-type {
+  color: var(--palette-common-white);
+  background-color: var(--palette-grey-800);
+}
+
+:where([data-color-scheme="dark"]) .css-1je0a4m .MuiButton-root:last-of-type {
+  color: var(--palette-grey-800);
+  background-color: var(--palette-common-white);
+}
+
+.css-1je0a4m .MuiButton-root:last-of-type:hover {
+  background-color: var(--palette-grey-700);
+  box-shadow: var(--customShadows-z8);
+}
+
+:where([data-color-scheme="dark"])
+  .css-1je0a4m
+  .MuiButton-root:last-of-type:hover {
+  background-color: var(--palette-grey-400);
+}
+
+.css-77rl55 {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: unset;
+  min-width: 64px;
+  border: 0px currentcolor;
+  border-radius: var(--shape-borderRadius);
+  background-color: var(--variant-textBg);
+  color: inherit;
+  --variant-containedBg: var(--palette-Button-inheritContainedBg);
+  box-shadow: none;
+  transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  padding-top: ;
+  padding-bottom: ;
+  --padding-y: 6px;
+  --padding-x: 12px;
+  min-height: 36px;
+  line-height: 1.71429;
+  padding-left: calc(var(--padding-x) - 4px);
+  padding-right: calc(var(--padding-x) - 4px);
+}
+
+.css-77rl55:hover {
+  text-decoration: none;
+}
+
+.css-77rl55.Mui-disabled {
+  color: var(--palette-action-disabled);
+}
+
+@media (hover: hover) {
+  .css-77rl55:hover {
+    --variant-containedBg: var(--palette-Button-inheritContainedHoverBg);
+    --variant-textBg: rgba(
+      var(--palette-text-primaryChannel) /
+        calc(var(--palette-action-hoverOpacity))
+    );
+    --variant-outlinedBg: rgba(
+      var(--palette-text-primaryChannel) /
+        calc(var(--palette-action-hoverOpacity))
+    );
+  }
+}
+
+.css-77rl55:hover {
+  box-shadow: none;
+}
+
+.css-77rl55.Mui-focusVisible {
+  box-shadow: none;
+}
+
+.css-77rl55:active {
+  box-shadow: none;
+}
+
+.css-77rl55.Mui-disabled {
+  box-shadow: none;
+}
+
+.css-77rl55.MuiButton-loading {
+  color: transparent;
+}
+
+.css-77rl55:hover {
+  background-color: color-mix(
+    in srgb,
+    currentColor calc(var(--palette-action-hoverOpacity) * 100%),
+    transparent
+  );
+}
+
+.css-77rl55:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-17pyexi {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  outline: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  text-decoration: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: unset;
+  min-width: 64px;
+  border: 0px currentcolor;
+  border-radius: var(--shape-borderRadius);
+  background-color: var(--variant-textBg);
+  color: inherit;
+  --variant-containedBg: var(--palette-Button-inheritContainedBg);
+  box-shadow: none;
+  transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  padding-top: ;
+  padding-bottom: ;
+  --padding-y: 6px;
+  --padding-x: 12px;
+  min-height: 36px;
+  line-height: 1.71429;
+  padding-left: calc(var(--padding-x) - 4px);
+  padding-right: calc(var(--padding-x) - 4px);
+}
+
+.css-17pyexi.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-17pyexi {
+    print-color-adjust: exact;
+  }
+}
+
+.css-17pyexi:hover {
+  text-decoration: none;
+}
+
+.css-17pyexi.Mui-disabled {
+  color: var(--palette-action-disabled);
+}
+
+@media (hover: hover) {
+  .css-17pyexi:hover {
+    --variant-containedBg: var(--palette-Button-inheritContainedHoverBg);
+    --variant-textBg: rgba(
+      var(--palette-text-primaryChannel) /
+        calc(var(--palette-action-hoverOpacity))
+    );
+    --variant-outlinedBg: rgba(
+      var(--palette-text-primaryChannel) /
+        calc(var(--palette-action-hoverOpacity))
+    );
+  }
+}
+
+.css-17pyexi:hover {
+  box-shadow: none;
+}
+
+.css-17pyexi.Mui-focusVisible {
+  box-shadow: none;
+}
+
+.css-17pyexi:active {
+  box-shadow: none;
+}
+
+.css-17pyexi.Mui-disabled {
+  box-shadow: none;
+}
+
+.css-17pyexi.MuiButton-loading {
+  color: transparent;
+}
+
+.css-17pyexi:hover {
+  background-color: color-mix(
+    in srgb,
+    currentColor calc(var(--palette-action-hoverOpacity) * 100%),
+    transparent
+  );
+}
+
+.css-17pyexi:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-1ozefeb {
+  z-index: 1300;
+}
+
+.css-q6vpb4 {
+  z-index: 1300;
+}
+
+/* Big Screen Code */
+.css-1yzyf89 {
+  background-color: var(--palette-background-paper);
+  color: var(--palette-text-primary);
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  background-image: none;
+  position: relative;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 64px);
+  width: calc(100% - 64px);
+  margin: calc(2 * var(--mui-spacing));
+  box-shadow: var(--customShadows-dialog);
+  border-radius: 16px;
+  max-width: 720px;
+}
+
+@media print {
+  .css-1yzyf89 {
+    overflow-y: visible;
+    box-shadow: none;
+  }
+}
+
+.css-m7rrb6 {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.55556;
+  flex: 0 0 auto;
+  padding: calc(3 * var(--mui-spacing));
+}
+
+@media (min-width: 600px) {
+  .css-m7rrb6 {
+    font-size: 1.125rem;
+  }
+}
+
+.css-1pmpojn {
+  flex: 1 1 auto;
+  padding: 0px calc(3 * var(--mui-spacing));
+  gap: calc(3 * var(--mui-spacing));
+  display: flex;
+  overflow: unset;
+  flex-direction: row;
+}
+
+.MuiDialogTitle-root + .css-1pmpojn {
+  padding-top: 0px;
+}
+
+.css-1pmpojn .MuiDateCalendar-root {
+  border-radius: calc(2 * var(--shape-borderRadius));
+  border: dashed 1px var(--palette-divider);
+}
+
+.css-1pmnzff {
+  color: var(--palette-text-secondary);
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: left;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  gap: calc(0.5 * var(--mui-spacing));
+  margin: calc(0.75 * var(--mui-spacing)) calc(1.5 * var(--mui-spacing)) 0px
+    calc(1.5 * var(--mui-spacing));
+  padding-left: calc(2 * var(--mui-spacing));
+  padding-right: calc(2 * var(--mui-spacing));
+}
+
+.css-1pmnzff.Mui-disabled {
+  color: var(--palette-text-disabled);
+}
+
+.css-1pmnzff.Mui-error {
+  color: var(--palette-error-main);
+}
+
+.css-1pmnzff > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* CustomDropDown */
+.css-1yac7xg {
+  display: block;
+  position: relative;
+}
+
+.css-1yhiicq {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  gap: 12px 24px;
+  padding: 6px 0px;
+  overflow-y: auto;
+  height: 100%;
+  width: 320px;
+  max-height: 280px;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.css-1qw8l2g {
+  color: unset;
+  background-color: transparent;
+  border: 0px;
+  outline: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.5;
+  height: 36px;
+  width: 72px;
+  border-radius: 18px;
+  cursor: pointer;
+}
+
+.css-1qw8l2g:focus {
+  background-color: rgba(
+    var(--palette-action-activeChannel) / var(--palette-action-focusOpacity)
+  );
+}
+
+.css-1qw8l2g:hover {
+  background-color: rgba(
+    var(--palette-action-activeChannel) / var(--palette-action-hoverOpacity)
+  );
+}
+
+.css-1qw8l2g:disabled {
+  cursor: auto;
+  pointer-events: none;
+}
+
+.css-1qw8l2g.Mui-disabled {
+  color: var(--palette-text-secondary);
+}
+
+.css-1qw8l2g.Mui-selected {
+  color: var(--palette-primary-contrastText);
+  background-color: var(--palette-primary-main);
+}
+
+.css-1qw8l2g.Mui-selected:focus,
+.css-1qw8l2g.Mui-selected:hover {
+  background-color: var(--palette-primary-dark);
+}
+
+.css-ew7kwk {
+  height: 36px;
+  width: 72px;
+}
