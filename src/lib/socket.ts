@@ -30,9 +30,9 @@ export function getSocket(auth?: SocketAuthMeta): Socket {
   });
 
   if (!socket) {
-    socket = io(url || undefined, {
+    const opts = {
       path: "/socket.io",
-      transports: ["websocket", "polling"],
+      transports: ["websocket", "polling"] as Array<"websocket" | "polling">,
       autoConnect: Boolean(url),
       withCredentials: true,
       reconnection: true,
@@ -46,7 +46,8 @@ export function getSocket(auth?: SocketAuthMeta): Socket {
         name: auth?.name || undefined,
         image: auth?.image || undefined,
       },
-    });
+    };
+    socket = url ? io(url, opts) : io(opts);
     currentAuthKey = nextAuthKey;
     return socket;
   }
