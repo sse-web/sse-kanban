@@ -1,7 +1,7 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
-import type { Priority } from "@prisma/client";
+import type { Priority, Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 
 interface DataPayload {
@@ -32,7 +32,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
   }
 
-  const updateFields: Record<string, unknown> = {};
+  const updateFields: Prisma.TaskUncheckedUpdateInput = {};
   if (typeof data.name === "string" && data.name.trim()) {
     updateFields.name = data.name.trim();
   }

@@ -16,7 +16,7 @@ interface DbUserRow {
   sseRole: string | null;
 }
 
-interface AssigneeContactItem {
+type AssigneeContactItem = {
   id: string;
   name: string;
   email: string;

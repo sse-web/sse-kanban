@@ -1,0 +1,71 @@
+# Changelog
+
+All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.1.0] - 2026-12-08
+
+### Added
+- **Persisted Subtasks (`Subtask` Prisma Model & API)**: Added `POST`, `PATCH`, and `DELETE` endpoints at `/api/kanban/tasks/subtasks`, an inline subtask input box (`Write a subtask & press Enter...`), delete buttons, a live progress bar, and a live `Subtasks (n)` tab counter.
+- **Real Workspace Assignees**: Added `GET /api/kanban/users` and `POST /api/kanban/tasks/assignee` to load real MongoDB users and toggle task assignments live inside the Contacts modal.
+- **Task Likes Persistence**: Wired the task drawer Like button to `GET` and `POST /api/kanban/tasks/like` with live card like-count updates and Socket.IO broadcast.
+- **Task Status Switcher & 3-Dot Actions Menu**: Enabled moving tasks between columns from the drawer status dropdown (`PATCH /api/kanban/tasks/update`) and wired the 3-dot menu to **Mark as complete / Reopen**, **Duplicate task** (`POST /api/kanban/tasks/duplicate`), **Copy board link**, and **Delete task**.
+- **Column Rename Persistence**: Added `PATCH /api/kanban/columns/update` and connected inline column title editing to MongoDB, Redux, and Socket.IO sync.
+- **Always-Visible Labels Input Box**: Enabled typing directly into the inline `+ Add label` chip box (pressing Enter or comma to create pills), editing labels inline, and removing labels with `×` or Backspace.
+- **Attachment Lightbox & Comment Enhancements**: Clicking task attachment thumbnails now opens the Lightbox viewer; wired the comment box paperclip button to image upload and added an empty state for comments.
+- **Board Navigation Back Button**: Added a compact back button to `/` inside the Kanban board header.
+
+### Changed
+- **Mobile Navbar Layout**: Redesigned the top header on `/` into a clean single-row responsive bar with compact mobile `Live`/`Offline` and `Sign in` controls.
+- **Auto-Save Flush**: Keyed task overview state by task ID, reduced auto-save debounce to 800 ms, and flushed unsaved edits automatically when closing the drawer.
+- **Avatar Initials Fallbacks**: Added styled initials badges across task cards, reporter, assignees, comments, and Contacts popup when a user has no profile image.
+
+### Fixed
+- **Mobile Contacts Overflow**: Fixed email text overlapping the **Assign / Assigned** buttons on mobile screens using `min-width: 0` truncation and `flex-shrink: 0` actions.
+- **Popover & Menu Clipping**: Replaced hardcoded `top: 54px` and `window.screenX/screenY` offsets in `GlobalSelect` and `KanbanColumnMenu` with viewport-clamped positioning and attached the missing `menuRef`.
+- **Add Task UX**: Auto-focused the inline Add Task input and prevented creating blank tasks.
+- **Labels Visibility Bug**: Removed the `labels.length > 0` guard that hid the label creator when a task had no labels yet.
+
+## [2.0.3] - 2026-12-08
+
+### Added
+- **Tailwind CSS v4 Setup**: Added `src/app/globals.css` with `@import "tailwindcss";` and Kanban theme tokens (`Barlow`, `Public Sans`, `#00a76f`, `#1c252e`, `#637381`, `#f4f6f8`), plus `src/app/not-found.tsx`.
+- **Isolated Board Styles**: Moved legacy `src/style/main.css` into `src/app/kanban/[boardId]/[topicId]/layout.tsx` so MUI/Emotion sheets load only on the Kanban board view.
+
+### Changed
+- Converted Home (`/`), Multi-Topic Board (`/kanban/[boardId]`), and error screens (`404`, `500`, `403`, `401`) to pure Tailwind CSS utilities.
+- Cleaned `src/app/kanban/layout.tsx` to wrap only the Redux `Provider` without duplicating `Sonner` or global stylesheets.
+
+### Removed
+- Removed 1.15 MB (69.4%) of unused and replaced CSS: `src/components/error/*`, `maplibregl.css`, `apexcharts.css`, `view.css`, `task/index.css`, `home.css`, `404/index.css`, and `500/index.css`.
+
+## [2.0.2] - 2026-12-08
+
+### Fixed
+- **SSE Accounts OAuth Token Exchange (`token_exchange_failed`)**: Switched `/api/auth/callback/sse` to strictly use `Authorization: Basic` (`client_secret_basic`) per RFC 6749 §2.3 instead of combining header and body credentials.
+- Stored the exact `redirectUri` inside the signed OAuth state cookie and surfaced upstream OAuth error details in the sign-in error banner.
+
+## [2.0.1] - 2026-12-08
+
+### Fixed
+- Removed stale `@import "./auth.css";` from `src/style/main.css` that broke Turbopack builds.
+- Tightened `socket.io-client` `io()` call typing in `src/lib/socket.ts` for strict TypeScript builds.
+- Excluded standalone `socket-server/` and `scripts/` folders from `tsconfig.json`.
+
+## [2.0.0] - 2026-12-08
+
+### Added
+- **SSE Accounts OAuth 2.1 / OIDC SSO**: Added PKCE (`S256`) login, callback, session, and logout routes (`/api/auth/login`, `/api/auth/callback/sse`, `/api/auth/session`, `/api/auth/logout`) backed by HMAC-SHA256 signed HTTP-only cookies and Prisma user upsert.
+- **Kanban Home & Workspace Hub (`/`)**: Created a Minimal-matched landing hero and signed-in boards dashboard with search, filters, board creation modal, and **Delete All Boards** (`DELETE /api/kanban` + `npm run clear-boards` CLI script).
+- **Standalone Render Socket.IO Backend (`socket-server/`)**: Extracted real-time sync out of Next.js into a dedicated Node service with `render.yaml`, `GET /health` endpoint, signed SSE socket token verification, `connectionStateRecovery`, room presence, 20-second auto-expiring drag locks, throttled drag previews, and live CRUD broadcasts.
+- **Multi-Topic Board Hub (`/kanban/[boardId]`)**: Implemented topic listing and creation for multi-topic workspaces.
+
+### Changed
+- Updated all `/api/kanban/**` routes and `proxy.ts` to authenticate against SSE Accounts SSO sessions.
+- Replaced hardcoded LAN Axios URL with same-origin browser / env-based server routing (`src/lib/axios.ts`).
+
+### Removed
+- Removed local `better-auth` dependency, `/auth/login`, `/auth/register`, `src/components/auth/*`, `src/style/auth.css`, `/api/auth/[...all]`, and Better Auth Prisma models.
+- Removed legacy Next.js Pages Router Socket.IO handler (`src/pages/api/socket.ts`) and unused `fs` import in `src/store/slice/kanban.ts`.

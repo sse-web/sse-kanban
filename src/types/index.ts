@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Subtask } from "@prisma/client";
 
 export type IKanbanState = {
   isLoading: boolean;
@@ -8,7 +8,7 @@ export type IKanbanState = {
   currentTask: IKanbanTask | null;
 };
 
-export type IKanbanSubtask = Prisma.SubtaskGetPayload<{}>;
+export type IKanbanSubtask = Subtask;
 
 export type IKanbanTask = Prisma.TaskGetPayload<{
   omit: {

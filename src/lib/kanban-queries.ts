@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 export const SAFE_USER_OMIT = {
   emailVerified: true,
   twoFactorEnabled: true,
@@ -37,12 +39,15 @@ export const TASK_INCLUDE = {
     },
   },
   subtasks: {
-    orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }],
+    orderBy: [
+      { position: "asc" as const },
+      { createdAt: "asc" as const },
+    ] as Prisma.SubtaskOrderByWithRelationInput[],
   },
   _count: {
     select: { taskLikes: true },
   },
-} as const;
+} satisfies Prisma.TaskInclude;
 
 export const TASK_OMIT = {
   reporterId: true,
