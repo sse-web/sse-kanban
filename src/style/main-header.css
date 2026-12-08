@@ -1,0 +1,349 @@
+.css-11avmkz {
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  background-image: none;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0px;
+  left: auto;
+  right: 0px;
+  --AppBar-background: transparent;
+  --AppBar-color: inherit;
+  background-color: var(--AppBar-background);
+  color: var(--AppBar-color);
+  box-shadow: none;
+  z-index: var(--layout-header-zIndex);
+}
+
+:where([data-color-scheme="dark"]) .css-11avmkz {
+  background-image: none;
+}
+
+.css-11avmkz::before {
+  backdrop-filter: blur(6px);
+  background-color: rgba(var(--palette-background-defaultChannel) / 80%);
+  opacity: 0;
+  content: "";
+  visibility: hidden;
+  position: absolute;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  top: 0px;
+  left: 0px;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.css-11avmkz::after {
+  opacity: 0;
+  content: "";
+  visibility: hidden;
+  position: absolute;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  left: 0px;
+  right: 0px;
+  bottom: 0px;
+  height: 24px;
+  margin: auto;
+  border-radius: 50%;
+  width: calc(100% - 48px);
+  z-index: -2;
+  box-shadow: var(--customShadows-z8);
+}
+
+.css-1lx93y4 {
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  background-image: none;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0px;
+  left: auto;
+  right: 0px;
+  --AppBar-background: transparent;
+  --AppBar-color: inherit;
+  background-color: var(--AppBar-background);
+  color: var(--AppBar-color);
+  box-shadow: none;
+  z-index: var(--layout-header-zIndex);
+  --color: var(--offset-color, var(--palette-text-primary));
+}
+
+:where([data-color-scheme="dark"]) .css-1lx93y4 {
+  background-image: none;
+}
+
+.css-1lx93y4::before {
+  backdrop-filter: blur(6px);
+  background-color: rgba(var(--palette-background-defaultChannel) / 80%);
+  opacity: 1;
+  content: "";
+  visibility: visible;
+  position: absolute;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  top: 0px;
+  left: 0px;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.css-1lx93y4::after {
+  opacity: 0.48;
+  content: "";
+  visibility: visible;
+  position: absolute;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  left: 0px;
+  right: 0px;
+  bottom: 0px;
+  height: 24px;
+  margin: auto;
+  border-radius: 50%;
+  width: calc(100% - 48px);
+  z-index: -2;
+  box-shadow: var(--customShadows-z8);
+}
+
+.css-1p6cmv5 {
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--Paper-shadow);
+  background-image: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+  padding: 6px 16px;
+  color: var(--palette-info-darker);
+  background-color: var(--palette-info-lighter);
+  display: none;
+  border-radius: 0px;
+}
+
+.css-1p6cmv5 .MuiAlert-icon {
+  color: var(--palette-Alert-infoIconColor);
+}
+
+:where([data-color-scheme="dark"]) .css-1p6cmv5 {
+  color: var(--palette-info-lighter);
+  background-color: var(--palette-info-darker);
+}
+
+.css-gjavzr {
+  margin-right: 12px;
+  padding: 7px 0px;
+  display: flex;
+  font-size: 22px;
+  opacity: 1;
+}
+
+:where([data-color-scheme="dark"]) .css-gjavzr {
+  --palette-Alert-infoIconColor: var(--palette-info-light);
+  --palette-Alert-errorIconColor: var(--palette-error-light);
+  --palette-Alert-successIconColor: var(--palette-success-light);
+  --palette-Alert-warningIconColor: var(--palette-warning-light);
+}
+
+.css-mz9m0q {
+  user-select: none;
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex-shrink: 0;
+  transition: fill 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  fill: currentcolor;
+  font-size: 1.5rem;
+}
+
+.css-127h8j3 {
+  padding: 8px 0px;
+  min-width: 0px;
+  overflow: auto;
+}
+
+.css-1lquw9y {
+  width: 100%;
+  margin-left: auto;
+  box-sizing: border-box;
+  margin-right: auto;
+  padding-left: calc(2 * var(--mui-spacing));
+  padding-right: calc(2 * var(--mui-spacing));
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  color: var(--color);
+  height: var(--layout-header-mobile-height);
+}
+
+@media (min-width: 600px) {
+  .css-1lquw9y {
+    padding-left: calc(3 * var(--mui-spacing));
+    padding-right: calc(3 * var(--mui-spacing));
+  }
+}
+
+@media (min-width: 900px) {
+  .css-1lquw9y {
+    height: var(--layout-header-desktop-height);
+  }
+}
+
+.css-mxmcl7 {
+  display: flex;
+  flex: 1 1 auto;
+  -webkit-box-pack: center;
+  justify-content: center;
+}
+
+.css-1vre1hg {
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+}
+
+@media (min-width: 0px) {
+  .css-1vre1hg {
+    gap: var(--mui-spacing);
+  }
+}
+
+@media (min-width: 600px) {
+  .css-1vre1hg {
+    gap: calc(1.5 * var(--mui-spacing));
+  }
+}
+
+.css-y74qll {
+  margin: 0px;
+  font-style: inherit;
+  font-variant: inherit;
+  font-stretch: inherit;
+  font-optical-sizing: inherit;
+  font-size-adjust: inherit;
+  font-kerning: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  font-language-override: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  color: inherit;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+}
+
+.css-y74qll:hover {
+  text-decoration: underline;
+}
+
+.css-7jky3n {
+  margin: 0px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  flex-shrink: 0;
+  color: transparent;
+  display: inline-flex;
+  vertical-align: middle;
+  width: 40px;
+  height: 40px;
+}
+
+.css-1x0cr0q {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  outline: 0px;
+  border: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  text-decoration: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  text-align: center;
+  flex: 0 0 auto;
+  font-size: 1.5rem;
+  border-radius: 50%;
+  color: var(--palette-action-active);
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --IconButton-hoverBg: rgba(
+    var(--palette-action-activeChannel) /
+      calc(var(--palette-action-hoverOpacity))
+  );
+  padding: 0px;
+  width: 40px;
+  height: 40px;
+}
+
+.css-1x0cr0q.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-1x0cr0q {
+    print-color-adjust: exact;
+  }
+}
+
+.css-1x0cr0q:hover {
+  background-color: var(--IconButton-hoverBg);
+}
+
+@media (hover: none) {
+  .css-1x0cr0q:hover {
+    background-color: transparent;
+  }
+}
+
+.css-1x0cr0q.Mui-disabled {
+  background-color: transparent;
+  color: var(--palette-action-disabled);
+}
+
+.css-1x0cr0q.MuiIconButton-loading {
+  color: transparent;
+}
+
+.css-chz7cr {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.css-mz9m0q {
+  user-select: none;
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex-shrink: 0;
+  transition: fill 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  fill: currentcolor;
+  font-size: 1.5rem;
+}

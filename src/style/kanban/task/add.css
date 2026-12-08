@@ -1,0 +1,95 @@
+.css-xvyn2z {
+  padding-left: var(--kanban-column-px);
+  padding-right: var(--kanban-column-px);
+}
+
+.css-uxuk4k {
+  color: var(--palette-text-primary);
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  background-image: none;
+  border-radius: calc(1.5 * var(--shape-borderRadius));
+  background-color: var(--palette-background-default);
+  box-shadow: var(--customShadows-z1);
+}
+
+.css-wmwx4f {
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 1rem;
+  color: var(--palette-text-primary);
+  box-sizing: border-box;
+  position: relative;
+  cursor: text;
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  width: 100%;
+  --disabled-color: var(--palette-action-disabled);
+  line-height: 24px;
+  padding-left: calc(2 * var(--mui-spacing));
+  padding-right: calc(2 * var(--mui-spacing));
+  height: 56px;
+}
+
+.css-wmwx4f.Mui-disabled {
+  color: var(--palette-text-disabled);
+  cursor: default;
+}
+
+@media (max-width: 599.95px) {
+  .css-wmwx4f {
+    line-height: 24px;
+  }
+}
+
+.css-wmwx4f.Mui-disabled .MuiInputAdornment-root * {
+  color: var(--disabled-color);
+}
+
+.css-wmwx4f.Mui-disabled .MuiInputBase-input {
+  -webkit-text-fill-color: var(--disabled-color);
+}
+
+.css-wmwx4f .MuiInputBase-input {
+  padding: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+}
+
+.css-1ws5g87 {
+  color: var(--palette-text-secondary);
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: left;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  gap: calc(0.5 * var(--mui-spacing));
+  /* margin-top: ;
+  margin-bottom: ; */
+  margin-left: var(--mui-spacing);
+  margin-right: var(--mui-spacing);
+}
+
+.css-1ws5g87.Mui-disabled {
+  color: var(--palette-text-disabled);
+}
+
+.css-1ws5g87.Mui-error {
+  color: var(--palette-error-main);
+}
+
+.css-1ws5g87 > svg {
+  width: 16px;
+  height: 16px;
+}

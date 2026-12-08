@@ -1,0 +1,29 @@
+.css-13y2yvu {
+  user-select: none;
+  display: inline-block;
+  transition: fill 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  fill: currentcolor;
+  font-size: 1.5rem;
+  --primary-light: var(--palette-primary-light);
+  --primary-main: var(--palette-primary-main);
+  --primary-dark: var(--palette-primary-dark);
+  --primary-darker: var(--palette-primary-darker);
+  width: 320px;
+  max-width: 100%;
+  flex-shrink: 0;
+  height: auto;
+}
+
+@media (min-width: 0px) {
+  .css-13y2yvu {
+    margin-top: calc(5 * var(--spacing));
+    margin-bottom: calc(5 * var(--spacing));
+  }
+}
+
+@media (min-width: 600px) {
+  .css-13y2yvu {
+    margin-top: calc(10 * var(--spacing));
+    margin-bottom: calc(10 * var(--spacing));
+  }
+}

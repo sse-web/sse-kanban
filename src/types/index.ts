@@ -1,0 +1,340 @@
+import { Prisma } from "@prisma/client";
+
+export type IKanbanState = {
+  isLoading: boolean;
+  error: Error | string | null;
+  board: IKanbanBoard | null;
+  currentTopic: IKanbanTopic | null;
+  currentTask: IKanbanTask | null;
+};
+
+export type IKanbanBoard = Prisma.BoardGetPayload<{
+  omit: {
+    userId: true;
+    organizationId: true;
+  };
+  include: {
+    user: {
+      omit: {
+        emailVerified: true;
+        twoFactorEnabled: true;
+        displayUsername: true;
+        username: true;
+        createdAt: true;
+        updatedAt: true;
+      };
+    };
+    organization: true;
+    topic: {
+      omit: {
+        userId: true;
+        boardId: true;
+      };
+      include: {
+        user: {
+          omit: {
+            emailVerified: true;
+            twoFactorEnabled: true;
+            displayUsername: true;
+            username: true;
+            createdAt: true;
+            updatedAt: true;
+          };
+        };
+        columns: {
+          omit: { topicId: true };
+          include: {
+            tasks: {
+              omit: {
+                reporterId: true;
+                columnId: true;
+              };
+              include: {
+                reporter: {
+                  omit: {
+                    emailVerified: true;
+                    twoFactorEnabled: true;
+                    displayUsername: true;
+                    email: true;
+                    username: true;
+                    createdAt: true;
+                    updatedAt: true;
+                  };
+                };
+                assignee: {
+                  omit: {
+                    id: false;
+                    taskId: true;
+                    userId: true;
+                  };
+                  include: {
+                    user: {
+                      omit: {
+                        emailVerified: true;
+                        twoFactorEnabled: true;
+                        displayUsername: true;
+                        email: true;
+                        username: true;
+                        createdAt: true;
+                        updatedAt: true;
+                      };
+                    };
+                  };
+                };
+                comments: {
+                  omit: {
+                    userId: true;
+                    taskId: true;
+                    updatedAt: true;
+                  };
+                  include: {
+                    user: {
+                      omit: {
+                        id: true;
+                        emailVerified: true;
+                        twoFactorEnabled: true;
+                        displayUsername: true;
+                        username: true;
+                        createdAt: true;
+                        updatedAt: true;
+                      };
+                    };
+                  };
+                };
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+}>;
+
+export type IKanbanTopic = Prisma.TopicGetPayload<{
+  omit: {
+    userId: true;
+    boardId: true;
+  };
+  include: {
+    user: {
+      omit: {
+        emailVerified: true;
+        twoFactorEnabled: true;
+        displayUsername: true;
+        username: true;
+        createdAt: true;
+        updatedAt: true;
+      };
+    };
+    columns: {
+      omit: { topicId: true };
+      include: {
+        tasks: {
+          omit: {
+            reporterId: true;
+            columnId: false;
+          };
+          include: {
+            reporter: {
+              omit: {
+                emailVerified: true;
+                twoFactorEnabled: true;
+                displayUsername: true;
+                email: true;
+                username: true;
+                createdAt: true;
+                updatedAt: true;
+              };
+            };
+            assignee: {
+              omit: {
+                id: false;
+                taskId: true;
+                userId: true;
+              };
+              include: {
+                user: {
+                  omit: {
+                    emailVerified: true;
+                    twoFactorEnabled: true;
+                    displayUsername: true;
+                    email: true;
+                    username: true;
+                    createdAt: true;
+                    updatedAt: true;
+                  };
+                };
+              };
+            };
+            comments: {
+              omit: {
+                userId: true;
+              };
+              include: {
+                user: {
+                  omit: {
+                    emailVerified: true;
+                    twoFactorEnabled: true;
+                    displayUsername: true;
+                    username: true;
+                    createdAt: true;
+                    updatedAt: true;
+                  };
+                };
+              };
+            };
+
+            _count: {
+              select: { taskLikes: true };
+            };
+          };
+        };
+      };
+    };
+  };
+}>;
+
+export type IKanbanColumn = Prisma.ColumnGetPayload<{
+  omit: { topicId: true };
+  include: {
+    tasks: {
+      omit: {
+        reporterId: true;
+        columnId: false;
+      };
+      include: {
+        reporter: {
+          omit: {
+            emailVerified: true;
+            twoFactorEnabled: true;
+            displayUsername: true;
+            email: true;
+            username: true;
+            createdAt: true;
+            updatedAt: true;
+          };
+        };
+        assignee: {
+          omit: {
+            id: false;
+            taskId: true;
+            userId: true;
+          };
+          include: {
+            user: {
+              omit: {
+                emailVerified: true;
+                twoFactorEnabled: true;
+                displayUsername: true;
+                email: true;
+                username: true;
+                createdAt: true;
+                updatedAt: true;
+              };
+            };
+          };
+        };
+        comments: {
+          omit: {
+            userId: true;
+          };
+          include: {
+            user: {
+              omit: {
+                emailVerified: true;
+                twoFactorEnabled: true;
+                displayUsername: true;
+                username: true;
+                createdAt: true;
+                updatedAt: true;
+              };
+            };
+          };
+        };
+
+        _count: {
+          select: { taskLikes: true };
+        };
+      };
+    };
+  };
+}>;
+
+export type IKanbanTask = Prisma.TaskGetPayload<{
+  omit: {
+    reporterId: true;
+    columnId: false;
+  };
+  include: {
+    reporter: {
+      omit: {
+        emailVerified: true;
+        twoFactorEnabled: true;
+        displayUsername: true;
+        email: true;
+        username: true;
+        createdAt: true;
+        updatedAt: true;
+      };
+    };
+    assignee: {
+      omit: {
+        id: false;
+        taskId: true;
+        userId: true;
+      };
+      include: {
+        user: {
+          omit: {
+            emailVerified: true;
+            twoFactorEnabled: true;
+            displayUsername: true;
+            email: true;
+            username: true;
+            createdAt: true;
+            updatedAt: true;
+          };
+        };
+      };
+    };
+    comments: {
+      omit: {
+        userId: true;
+      };
+      include: {
+        user: {
+          omit: {
+            emailVerified: true;
+            twoFactorEnabled: true;
+            displayUsername: true;
+            username: true;
+            createdAt: true;
+            updatedAt: true;
+          };
+        };
+      };
+    };
+
+    _count: {
+      select: { taskLikes: true };
+    };
+  };
+}>;
+
+export type IKanbanComment = Prisma.CommentGetPayload<{
+  omit: {
+    userId: true;
+  };
+  include: {
+    user: {
+      omit: {
+        emailVerified: true;
+        twoFactorEnabled: true;
+        displayUsername: true;
+        username: true;
+        createdAt: true;
+        updatedAt: true;
+      };
+    };
+  };
+}>;

@@ -1,0 +1,147 @@
+import { getServerSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  const session = await getServerSession(req);
+  if (!session?.user.id) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const boards = await db.board.findMany({
+    where: {
+      OR: [{ userId: session.user.id }, { visibility: "public" }],
+    },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, image: true },
+      },
+      topic: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          _count: { select: { columns: true } },
+          columns: {
+            select: {
+              _count: { select: { tasks: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  const response = boards.map((board) => {
+    const firstTopic = board.topic[0] || null;
+    const columnCount = board.topic.reduce((acc, t) => acc + t._count.columns, 0);
+    const taskCount = board.topic.reduce(
+      (acc, t) => acc + t.columns.reduce((cAcc, col) => cAcc + col._count.tasks, 0),
+      0
+    );
+
+    const url =
+      board.type === "board" && firstTopic
+        ? `/kanban/${board.id}/${firstTopic.id}`
+        : `/kanban/${board.id}`;
+
+    return {
+      id: board.id,
+      title: board.title,
+      description: board.description,
+      type: board.type,
+      visibility: board.visibility,
+      userId: board.userId,
+      owner: board.user,
+      isOwner: board.userId === session.user.id,
+      topicCount: board.topic.length,
+      columnCount,
+      taskCount,
+      defaultTopicId: firstTopic?.id ?? null,
+      createdAt: board.createdAt,
+      updatedAt: board.updatedAt,
+      url,
+    };
+  });
+
+  return NextResponse.json(response);
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getServerSession(req);
+  if (!session?.user.id) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const isAdmin =
+    session.user.role === "admin" ||
+    session.user.role === "head" ||
+    session.user.roles.includes("admin") ||
+    session.user.roles.includes("head") ||
+    session.user.permissions.includes("*");
+
+  const wipeAll = isAdmin && req.nextUrl.searchParams.get("all") === "1";
+
+  const targetBoards = await db.board.findMany({
+    where: wipeAll ? {} : { userId: session.user.id },
+    select: { id: true },
+  });
+
+  if (targetBoards.length === 0) {
+    return NextResponse.json({ ok: true, deletedCount: 0 });
+  }
+
+  const boardIds = targetBoards.map((b) => b.id);
+  const topics = await db.topic.findMany({
+    where: { boardId: { in: boardIds } },
+    select: { id: true },
+  });
+  const topicIds = topics.map((t) => t.id);
+
+  const columns =
+    topicIds.length > 0
+      ? await db.column.findMany({
+          where: { topicId: { in: topicIds } },
+          select: { id: true },
+        })
+      : [];
+  const columnIds = columns.map((c) => c.id);
+
+  const tasks =
+    columnIds.length > 0
+      ? await db.task.findMany({
+          where: { columnId: { in: columnIds } },
+          select: { id: true },
+        })
+      : [];
+  const taskIds = tasks.map((t) => t.id);
+
+  if (taskIds.length > 0) {
+    await Promise.all([
+      db.taskLike.deleteMany({ where: { taskId: { in: taskIds } } }),
+      db.taskAssignee.deleteMany({ where: { taskId: { in: taskIds } } }),
+      db.comment.deleteMany({ where: { taskId: { in: taskIds } } }),
+    ]);
+    await db.task.deleteMany({ where: { id: { in: taskIds } } });
+  }
+  if (columnIds.length > 0) {
+    await db.column.deleteMany({ where: { id: { in: columnIds } } });
+  }
+  if (topicIds.length > 0) {
+    await db.topic.deleteMany({ where: { id: { in: topicIds } } });
+  }
+
+  const deleted = await db.board.deleteMany({
+    where: { id: { in: boardIds } },
+  });
+
+  return NextResponse.json({
+    ok: true,
+    deletedCount: deleted.count,
+  });
+}
