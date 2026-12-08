@@ -217,6 +217,29 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Automatically link any pending board invitations for this user's SSE username or email
+    const inviteMatchOr: Array<{ invitedUsername?: string; invitedEmail?: string }> = [
+      { invitedEmail: email.toLowerCase() },
+    ];
+    if (username) {
+      inviteMatchOr.push({ invitedUsername: username.toLowerCase() });
+    }
+    await db.boardMember
+      .updateMany({
+        where: {
+          userId: null,
+          OR: inviteMatchOr,
+        },
+        data: {
+          userId,
+          displayName: name,
+          avatarUrl: image,
+          ...(username ? { invitedUsername: username.toLowerCase() } : {}),
+          invitedEmail: email.toLowerCase(),
+        },
+      })
+      .catch(() => {});
+
     const sessionUser: SseUser = {
       id: userId,
       name,

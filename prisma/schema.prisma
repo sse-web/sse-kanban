@@ -28,6 +28,7 @@ model User {
   topics        Topic[]
   taskAssignees TaskAssignee[]
   taskLikes     TaskLike[]
+  boardMembers  BoardMember[]
 
   @@unique([email])
   @@map("user")
@@ -85,7 +86,8 @@ model Board {
   userId         String
   user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  topic Topic[]
+  topic   Topic[]
+  members BoardMember[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -210,4 +212,31 @@ model Comment {
   @@index([taskId])
   @@index([userId])
   @@map("comment")
+}
+
+enum BoardMemberRole {
+  editor
+  viewer
+}
+
+model BoardMember {
+  id              String          @id @default(auto()) @map("_id") @db.ObjectId
+  boardId         String          @db.ObjectId
+  board           Board           @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitedUsername String?
+  invitedEmail    String?
+  displayName     String?
+  avatarUrl       String?
+  role            BoardMemberRole @default(editor)
+  invitedById     String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([boardId])
+  @@index([userId])
+  @@index([invitedUsername])
+  @@index([invitedEmail])
+  @@map("boardMember")
 }

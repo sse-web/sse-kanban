@@ -1,7 +1,7 @@
 import type { IKanbanTask } from "@/types";
 import { useAutoSave } from "@/hooks/autoSave";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDispatch } from "@/store";
+import { useDispatch, useSelector } from "@/store";
 import { updateTask } from "@/store/slice/kanban";
 import { useDateRangePicker } from "@/components/others/date-picker";
 import ReporterSection from "./reporter";
@@ -15,6 +15,9 @@ import Modal from "@/components/others/modal";
 
 export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
   const dispatch = useDispatch();
+  const { access, board } = useSelector((state) => state.kanban);
+  const canEdit = Boolean(access?.canEdit);
+  const boardId = access?.boardId || board?.id || "";
   const [focused, setFocused] = useState(false);
 
   const initialValues = useMemo(
@@ -32,6 +35,7 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
 
   const handleAutoSave = useCallback(
     async (updatedData: typeof initialValues) => {
+      if (!canEdit) return;
       try {
         dispatch(
           updateTask({
@@ -47,7 +51,7 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
         console.error("Auto-save failed", err);
       }
     },
-    [dispatch, data.id, data.columnId]
+    [dispatch, data.id, data.columnId, canEdit]
   );
 
   const [taskData, setTaskData] = useAutoSave(initialValues, handleAutoSave, {
@@ -91,25 +95,28 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
             placeholder="Task name"
             className="MuiInputBase-input css-1q1t8b5"
             type="text"
+            readOnly={!canEdit}
             value={taskData.name}
-            onChange={(e) => handleChange("name", e.target.value)}
+            onChange={(e) => canEdit && handleChange("name", e.target.value)}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
           />
         </div>
 
         <ReporterSection reporter={data.reporter} />
-        <AssigneeSection taskId={data.id} assignees={data.assignee} />
+        <AssigneeSection boardId={boardId} taskId={data.id} assignees={data.assignee} canEdit={canEdit} />
         <LabelsSection
           labels={taskData.labels}
-          onChange={(newLabels) => handleChange("labels", newLabels)}
+          readOnly={!canEdit}
+          onChange={(newLabels) => canEdit && handleChange("labels", newLabels)}
         />
 
         {/* Due Date Section */}
         <div className="MuiBox-root css-70qvj9">
           <span className="css-7wf9v8"> Due date </span>
           <button
-            onClick={() => dateProps.onOpen()}
+            disabled={!canEdit}
+            onClick={() => canEdit && dateProps.onOpen()}
             className="MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textInherit MuiButton-sizeSmall css-p6bh2o"
             type="button"
           >
@@ -121,20 +128,21 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
         {/* Priority Section */}
         <PrioritySection
           currentPriority={taskData.priority}
-          onChange={(val) => handleChange("priority", val)}
+          onChange={(val) => canEdit && handleChange("priority", val)}
         />
 
         {/* Description Section */}
         <DescriptionSection
           value={taskData.description}
-          onChange={(val) => handleChange("description", val)}
+          onChange={(val) => canEdit && handleChange("description", val)}
         />
 
         {/* Attachments Section */}
         <AttachmentsSection
           attachments={taskData.attachments}
+          readOnly={!canEdit}
           onChange={(newAttachments) =>
-            handleChange("attachments", newAttachments)
+            canEdit && handleChange("attachments", newAttachments)
           }
         />
       </div>

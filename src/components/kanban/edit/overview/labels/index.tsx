@@ -3,10 +3,11 @@ import AutoResizingInput from "./auto-resize-input";
 
 interface LabelsSectionProps {
   labels: string[];
+  readOnly?: boolean;
   onChange: (newLabels: string[]) => void;
 }
 
-const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
+const LabelsSection = ({ labels, readOnly = false, onChange }: LabelsSectionProps) => {
   const [editingIndex, setEditingIndex] = useState<number>(-1);
   const [editValue, setEditValue] = useState("");
   const [newLabel, setNewLabel] = useState("");
@@ -97,7 +98,7 @@ const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
           return (
             <div
               key={`${label}-${index}`}
-              onClick={() => !isEditing && handleStartEdit(index, label)}
+              onClick={() => !readOnly && !isEditing && handleStartEdit(index, label)}
               className="MuiChip-root MuiChip-soft MuiChip-sizeSmall MuiChip-colorInfo css-1gyk2mf"
               style={{ gap: "4px", paddingRight: isEditing ? undefined : "6px" }}
             >
@@ -115,7 +116,7 @@ const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
                   label
                 )}
               </span>
-              {!isEditing && (
+              {!readOnly && !isEditing && (
                 <button
                   type="button"
                   aria-label={`Remove ${label}`}
@@ -145,6 +146,7 @@ const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
         })}
 
         {/* Always-visible inline box to type & press Enter to create a new label pill */}
+        {!readOnly && (
         <div
           className="MuiChip-root MuiChip-soft MuiChip-sizeSmall MuiChip-colorInfo css-1gyk2mf"
           style={
@@ -174,6 +176,7 @@ const LabelsSection = ({ labels, onChange }: LabelsSectionProps) => {
             />
           </span>
         </div>
+        )}
       </div>
     </div>
   );

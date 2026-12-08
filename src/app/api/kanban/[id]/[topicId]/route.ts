@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { resolveBoardAccess } from "@/lib/board-access";
 import { SAFE_USER_OMIT, TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -12,8 +13,23 @@ export async function GET(
 ) {
   const { id: boardId, topicId } = await params;
   const session = await getServerSession(req);
-  if (!session?.user.id) {
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const access = await resolveBoardAccess(boardId, session?.user ?? null);
+
+  if (!access) {
+    return NextResponse.json({ message: "Board not found" }, { status: 404 });
+  }
+
+  if (!access.canView) {
+    if (!session?.user) {
+      return NextResponse.json(
+        { message: "Sign in required to view this private board." },
+        { status: 401 }
+      );
+    }
+    return NextResponse.json(
+      { message: "You are not invited to this private board." },
+      { status: 403 }
+    );
   }
 
   try {
@@ -39,7 +55,23 @@ export async function GET(
     if (!topic) {
       return NextResponse.json({ message: "Topic not found" }, { status: 404 });
     }
-    return NextResponse.json(topic);
+
+    return NextResponse.json({
+      ...topic,
+      access: {
+        boardId: access.boardId,
+        boardTitle: access.boardTitle,
+        boardDescription: access.boardDescription,
+        visibility: access.visibility,
+        ownerName: access.ownerName,
+        ownerUsername: access.ownerUsername,
+        isOwner: access.isOwner,
+        isInvited: access.isInvited,
+        canView: access.canView,
+        canEdit: access.canEdit,
+        canManage: access.canManage,
+      },
+    });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });

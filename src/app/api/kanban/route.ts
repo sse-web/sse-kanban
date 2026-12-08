@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { normalizeUsername } from "@/lib/board-access";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -11,13 +12,43 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   }
 
+  const userId = session.user.id;
+  const userEmail = (session.user.email || "").trim().toLowerCase();
+  const userUsername = normalizeUsername(session.user.username);
+
+  const memberMatchOr: Array<{
+    userId?: string;
+    invitedEmail?: string;
+    invitedUsername?: string;
+  }> = [{ userId }];
+  if (userEmail) memberMatchOr.push({ invitedEmail: userEmail });
+  if (userUsername) memberMatchOr.push({ invitedUsername: userUsername });
+
   const boards = await db.board.findMany({
     where: {
-      OR: [{ userId: session.user.id }, { visibility: "public" }],
+      OR: [
+        { userId },
+        {
+          members: {
+            some: {
+              OR: memberMatchOr,
+            },
+          },
+        },
+      ],
     },
     include: {
       user: {
-        select: { id: true, name: true, email: true, image: true },
+        select: { id: true, name: true, username: true, email: true, image: true },
+      },
+      members: {
+        select: {
+          id: true,
+          userId: true,
+          invitedUsername: true,
+          invitedEmail: true,
+          role: true,
+        },
       },
       topic: {
         orderBy: { createdAt: "asc" },
@@ -45,6 +76,8 @@ export async function GET(req: NextRequest) {
       0
     );
 
+    const isOwner = board.userId === userId;
+    const isInvited = !isOwner;
     const url =
       board.type === "board" && firstTopic
         ? `/kanban/${board.id}/${firstTopic.id}`
@@ -58,7 +91,11 @@ export async function GET(req: NextRequest) {
       visibility: board.visibility,
       userId: board.userId,
       owner: board.user,
-      isOwner: board.userId === session.user.id,
+      isOwner,
+      isInvited,
+      canEdit: true,
+      canManage: isOwner,
+      memberCount: board.members.length + 1,
       topicCount: board.topic.length,
       columnCount,
       taskCount,
@@ -137,6 +174,7 @@ export async function DELETE(req: NextRequest) {
     await db.topic.deleteMany({ where: { id: { in: topicIds } } });
   }
 
+  await db.boardMember.deleteMany({ where: { boardId: { in: boardIds } } });
   const deleted = await db.board.deleteMany({
     where: { id: { in: boardIds } },
   });

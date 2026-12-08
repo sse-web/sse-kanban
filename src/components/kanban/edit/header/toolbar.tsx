@@ -28,7 +28,8 @@ export default function KanbanHeaderToolbar({ handleClose }: ToolbarProps) {
   const [liked, setLiked] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
   const matches = useMediaQuery("(min-width: 600px)");
-  const { currentTask, currentTopic } = useSelector((state) => state.kanban);
+  const { currentTask, currentTopic, access } = useSelector((state) => state.kanban);
+  const canEdit = Boolean(access?.canEdit);
   const dispatch = useDispatch();
   const { openModal } = useDeleteModal();
 
@@ -193,7 +194,8 @@ export default function KanbanHeaderToolbar({ handleClose }: ToolbarProps) {
 
       <button
         type="button"
-        onClick={handleOpenStatusMenu}
+        disabled={!canEdit}
+        onClick={canEdit ? handleOpenStatusMenu : undefined}
         className="MuiButtonBase-root MuiButton-root MuiButton-soft MuiButton-sizeSmall MuiButton-colorInherit css-1nyh9bv"
       >
         {currentColTitle}
@@ -204,6 +206,7 @@ export default function KanbanHeaderToolbar({ handleClose }: ToolbarProps) {
 
       <span className="MuiBox-root css-i9gxme"></span>
 
+      {canEdit ? (
       <div className="MuiBox-root css-k008qs">
         <button
           type="button"
@@ -239,6 +242,11 @@ export default function KanbanHeaderToolbar({ handleClose }: ToolbarProps) {
           <MenuIcon />
         </button>
       </div>
+      ) : (
+        <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#637381" }}>
+          View Only
+        </span>
+      )}
     </div>
   );
 }

@@ -87,13 +87,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    const isProtected = Boolean(pathname && pathname.startsWith("/kanban"));
-    if (!isLoading && !session && isProtected) {
-      signIn(pathname || "/");
-    }
-  }, [isLoading, session, pathname, signIn]);
-
   return (
     <SessionContext.Provider
       value={{

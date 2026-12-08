@@ -16,6 +16,7 @@ import KanbanColumnMenu from "./menu";
 
 interface ColumnsProps {
   fixed: boolean;
+  canEdit?: boolean;
   column: IKanbanColumn;
   index: number;
   isAddingTask: boolean;
@@ -25,6 +26,7 @@ interface ColumnsProps {
 
 export default function Columns({
   column,
+  canEdit = true,
   isAddingTask,
   onOpenAdd,
   onCloseAdd,
@@ -114,7 +116,7 @@ export default function Columns({
   };
 
   return (
-    <Draggable draggableId={column.id} index={props.index}>
+    <Draggable draggableId={column.id} index={props.index} isDragDisabled={!canEdit}>
       {(provided) => (
         <li
           key={column.id}
@@ -137,9 +139,10 @@ export default function Columns({
                 isRenaming={isRenaming}
                 onSave={handleUpdateColumnTitle}
                 onCancel={handleCancelRename}
-                onClick={handleRename}
+                onClick={() => canEdit && handleRename()}
               />
 
+              {canEdit && (
               <button
                 className="MuiButtonBase-root MuiIconButton-root MuiIconButton-colorInherit MuiIconButton-sizeSmall css-xliy90"
                 tabIndex={0}
@@ -233,8 +236,9 @@ export default function Columns({
                   ></path>
                 </svg>
               </button>
+              )}
 
-              {openMenu && menuPosition && (
+              {canEdit && openMenu && menuPosition && (
                 <KanbanColumnMenu
                   distance={{
                     top: `${menuPosition.top}px`,
@@ -285,7 +289,7 @@ export default function Columns({
               </div>
             )}
 
-            <Droppable droppableId={column.id} type="task">
+            <Droppable droppableId={column.id} type="task" isDropDisabled={!canEdit}>
               {(columnProvided) => (
                 <ul
                   ref={columnProvided.innerRef}
@@ -294,7 +298,7 @@ export default function Columns({
                   data-auto-scrollable="true"
                 >
                   {column.tasks.map((task, index) => (
-                    <Task key={task.id} index={index} task={task} />
+                    <Task key={task.id} index={index} task={task} canEdit={canEdit} />
                   ))}
                   {columnProvided.placeholder}
                 </ul>

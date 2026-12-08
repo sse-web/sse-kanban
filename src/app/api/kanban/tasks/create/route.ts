@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { resolveBoardAccess, resolveBoardIdFromColumn } from "@/lib/board-access";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -12,6 +13,12 @@ export async function POST(req: NextRequest) {
   const { columnId, name } = await req.json();
   if (!columnId || !name?.trim()) {
     return NextResponse.json({ message: "Missing fields" }, { status: 400 });
+  }
+
+  const boardId = await resolveBoardIdFromColumn(columnId);
+  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
+  if (!access?.canEdit) {
+    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
 
   const now = new Date();
@@ -46,9 +53,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ task });
   } catch (error) {
     console.error("Failed to create task:", error);
-    return NextResponse.json(
-      { message: "Failed to create task" },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: "Failed to create task" }, { status: 500 });
   }
 }

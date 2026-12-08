@@ -1,6 +1,8 @@
 "use client";
 
 import "./globals.css";
+import { Provider } from "react-redux";
+import { store } from "@/store";
 import { SessionProvider } from "@/context/session";
 import { useEffect } from "react";
 import Sonner from "@/components/others/sonner";
@@ -22,15 +24,17 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body cz-shortcut-listen="true" suppressHydrationWarning>
-        <SessionProvider>
-          <Sonner>
-            <ModalProvider>
-              <DeleteModalProvider>
-                <GlobalSelectProvider>{children}</GlobalSelectProvider>
-              </DeleteModalProvider>
-            </ModalProvider>
-          </Sonner>
-        </SessionProvider>
+        <Provider store={store}>
+          <SessionProvider>
+            <Sonner>
+              <ModalProvider>
+                <DeleteModalProvider>
+                  <GlobalSelectProvider>{children}</GlobalSelectProvider>
+                </DeleteModalProvider>
+              </ModalProvider>
+            </Sonner>
+          </SessionProvider>
+        </Provider>
       </body>
     </html>
   );

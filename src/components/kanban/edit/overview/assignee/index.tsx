@@ -5,11 +5,15 @@ import Modal from "@/components/others/modal";
 import AssigneePopup from "./popup";
 
 const AssigneeSection = ({
+  boardId,
   taskId,
   assignees,
+  canEdit = true,
 }: {
+  boardId: string;
   taskId: string;
   assignees: IKanbanTask["assignee"];
+  canEdit?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
 
@@ -45,20 +49,26 @@ const AssigneeSection = ({
               )}
             </div>
           ))}
-          <button
-            className="MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium css-6s39f4"
-            type="button"
-            aria-label="Add assignee"
-            onClick={() => setOpen(true)}
-          >
-            <Icons.Add />
-          </button>
+          {canEdit && (
+            <button
+              className="MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium css-6s39f4"
+              type="button"
+              aria-label="Add assignee"
+              onClick={() => setOpen(true)}
+            >
+              <Icons.Add />
+            </button>
+          )}
         </div>
       </div>
 
-      {open && (
+      {open && canEdit && (
         <Modal open={open} onClose={() => setOpen(false)}>
-          <AssigneePopup taskId={taskId} assignedList={assignees} />
+          <AssigneePopup
+            boardId={boardId}
+            taskId={taskId}
+            assignedList={assignees}
+          />
         </Modal>
       )}
     </>

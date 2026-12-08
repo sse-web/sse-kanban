@@ -10,9 +10,11 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 const AttachmentsSection = ({
   attachments,
+  readOnly = false,
   onChange,
 }: {
   attachments: IKanbanTask["attachments"];
+  readOnly?: boolean;
   onChange: (newAttachments: string[]) => void;
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +89,7 @@ const AttachmentsSection = ({
                   className="minimal__file__thumbnail__img css-bwf7t3"
                   src={url}
                 />
+                {!readOnly && (
                 <button
                   className="MuiButtonBase-root MuiIconButton-root css-b5qbfg"
                   type="button"
@@ -98,9 +101,11 @@ const AttachmentsSection = ({
                 >
                   <Icons.Remove />
                 </button>
+                )}
               </span>
             </li>
           ))}
+          {!readOnly && (
           <li className="css-f4wrzc">
             <div
               role="presentation"
@@ -123,6 +128,7 @@ const AttachmentsSection = ({
               <Icons.Upload />
             </div>
           </li>
+          )}
         </ul>
       </div>
 

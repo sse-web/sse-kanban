@@ -13,17 +13,24 @@ import {
   Lock,
   LogIn,
   LogOut,
+  MoreVertical,
   Plus,
   Radio,
   Search,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
 import { getSocketUrl } from "@/lib/socket";
+import { useGlobalSelect } from "@/components/others/mui/select";
+import {
+  EditBoardDetailsModal,
+  InviteBoardMembersModal,
+} from "@/components/kanban/others/board-modals";
 
 interface BoardSummary {
   id: string;
@@ -32,6 +39,10 @@ interface BoardSummary {
   type: "board" | "topic";
   visibility: "public" | "private" | "unlisted";
   isOwner: boolean;
+  isInvited?: boolean;
+  canManage?: boolean;
+  memberCount?: number;
+  owner?: { name?: string; username?: string | null };
   topicCount: number;
   columnCount: number;
   taskCount: number;
@@ -41,6 +52,7 @@ interface BoardSummary {
 
 export default function HomePage() {
   const router = useRouter();
+  const { openSelect } = useGlobalSelect();
   const { user, isLoading, signIn, signOut } = getUserSession();
 
   const [boards, setBoards] = useState<BoardSummary[]>([]);
@@ -61,6 +73,8 @@ export default function HomePage() {
   );
   const [creating, setCreating] = useState(false);
 
+  const [editingBoard, setEditingBoard] = useState<BoardSummary | null>(null);
+  const [invitingBoard, setInvitingBoard] = useState<BoardSummary | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
 
@@ -140,6 +154,45 @@ export default function HomePage() {
     } finally {
       setCreating(false);
     }
+  }
+
+  function handleOpenBoardCardMenu(
+    e: React.MouseEvent<HTMLButtonElement>,
+    board: BoardSummary
+  ) {
+    e.stopPropagation();
+    const options: Array<{ id: string; label: string; value: string }> = [];
+    if (board.isOwner) {
+      options.push({ id: "edit", label: "Edit details", value: "edit" });
+      options.push({ id: "invite", label: "Invite people", value: "invite" });
+    } else {
+      options.push({ id: "invite", label: "View people", value: "invite" });
+    }
+    options.push({ id: "copy", label: "Copy board link", value: "copy" });
+    if (board.isOwner) {
+      options.push({ id: "delete", label: "Delete board", value: "delete" });
+    }
+
+    openSelect({
+      trigger: e.currentTarget,
+      options,
+      onSelect: async (action) => {
+        if (action === "edit") setEditingBoard(board);
+        else if (action === "invite") setInvitingBoard(board);
+        else if (action === "copy") {
+          try {
+            await navigator.clipboard.writeText(
+              `${window.location.origin}${board.url}`
+            );
+            toast.success("Board link copied");
+          } catch {
+            toast.error("Could not copy link");
+          }
+        } else if (action === "delete") {
+          await handleDeleteBoard(board);
+        }
+      },
+    });
   }
 
   async function handleDeleteBoard(board: BoardSummary) {
@@ -437,6 +490,15 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
+                {user?.username && (
+                  <Link
+                    href={`/u/${encodeURIComponent(user.username)}`}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-[0.82rem] font-bold text-[#1c252e] no-underline transition hover:bg-[#f4f6f8]"
+                  >
+                    <Globe className="h-3.5 w-3.5 text-[#00a76f]" />
+                    /u/{user.username}
+                  </Link>
+                )}
                 {boards.length > 0 && (
                   <button
                     type="button"
@@ -565,6 +627,12 @@ export default function HomePage() {
                         {board.type === "board" ? "Board" : "Multi-Topic"}
                       </span>
                       <div className="inline-flex items-center gap-1.5">
+                        {board.isInvited && (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#8e33ff]/12 px-2 py-0.5 text-[0.68rem] font-bold text-[#5119b7]">
+                            <Users className="h-3 w-3" />
+                            Invited
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#f4f6f8] px-2 py-0.5 text-[0.7rem] font-bold capitalize text-[#637381]">
                           {board.visibility === "private" ? (
                             <Lock className="h-3 w-3" />
@@ -573,16 +641,15 @@ export default function HomePage() {
                           )}
                           {board.visibility}
                         </span>
-                        {board.isOwner && (
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteBoard(board)}
-                            title="Delete board"
-                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#919eab] transition hover:bg-[#ff5630]/12 hover:text-[#b71d18]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenBoardCardMenu(e, board)}
+                          title="Board options"
+                          aria-label="Board options"
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#637381] transition hover:bg-[#f4f6f8] hover:text-[#1c252e]"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
                       </div>
                     </div>
 
@@ -707,6 +774,34 @@ export default function HomePage() {
             </form>
           </div>
         </div>
+      )}
+
+      {editingBoard && (
+        <EditBoardDetailsModal
+          open={Boolean(editingBoard)}
+          boardId={editingBoard.id}
+          initialTitle={editingBoard.title}
+          initialDescription={editingBoard.description}
+          initialVisibility={editingBoard.visibility}
+          onClose={() => setEditingBoard(null)}
+          onSaved={(updated) => {
+            setBoards((prev) =>
+              prev.map((b) =>
+                b.id === editingBoard.id ? { ...b, ...updated } : b
+              )
+            );
+          }}
+        />
+      )}
+
+      {invitingBoard && (
+        <InviteBoardMembersModal
+          open={Boolean(invitingBoard)}
+          boardId={invitingBoard.id}
+          boardTitle={invitingBoard.title}
+          shareUrl={invitingBoard.url}
+          onClose={() => setInvitingBoard(null)}
+        />
       )}
 
       {/* Confirm Delete All Boards Modal */}

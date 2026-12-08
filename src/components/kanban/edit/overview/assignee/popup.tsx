@@ -1,61 +1,70 @@
 import Scrollbar from "@/components/others/scrollbar";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import Icons from "./icons";
 import { useSearchWithSuggestions } from "@/hooks/useSearchWithSuggestions";
 import { useDispatch } from "@/store";
 import { toggleTaskAssignee } from "@/store/slice/kanban";
 import type { IKanbanTask } from "@/types";
-
-interface DbUserRow {
-  id: string;
-  name: string;
-  email: string;
-  image: string | null;
-  username: string | null;
-  sseRole: string | null;
-}
+import type { BoardMemberRow } from "@/components/kanban/others/board-modals";
 
 type AssigneeContactItem = {
-  id: string;
+  memberId: string;
+  userId: string | null;
   name: string;
-  email: string;
+  subtitle: string;
   image: string | null;
   assigned: boolean;
+  isPending: boolean;
   role: string[];
-}
+};
 
 export default function AssigneePopup({
+  boardId,
   taskId,
   assignedList,
 }: {
+  boardId: string;
   taskId: string;
   assignedList: IKanbanTask["assignee"];
 }) {
   const dispatch = useDispatch();
-  const [users, setUsers] = useState<DbUserRow[]>([]);
+  const [members, setMembers] = useState<BoardMemberRow[]>([]);
+  const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetch("/api/kanban/users", { cache: "no-store", credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && Array.isArray(d?.users)) {
-          setUsers(d.users);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+  // Inline invite form right inside the Assignee popup!
+  const [inviteInput, setInviteInput] = useState("");
+  const [inviting, setInviting] = useState(false);
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const loadMembers = useCallback(async () => {
+    if (!boardId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/kanban/${boardId}/members`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setMembers(Array.isArray(d?.members) ? d.members : []);
+        setCanManage(Boolean(d?.canManage));
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setLoading(false);
+    }
+  }, [boardId]);
+
+  useEffect(() => {
+    void loadMembers();
+  }, [loadMembers]);
 
   const assignedIds = useMemo(
     () => new Set((assignedList || []).map((a) => a.user.id)),
@@ -64,19 +73,23 @@ export default function AssigneePopup({
 
   const contacts: AssigneeContactItem[] = useMemo(
     () =>
-      users.map((u) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        image: u.image,
-        assigned: assignedIds.has(u.id),
-        role: [u.sseRole || "member"],
+      members.map((m) => ({
+        memberId: m.memberId,
+        userId: m.userId,
+        name: m.name,
+        subtitle: m.username
+          ? `@${m.username}`
+          : m.email || "Invited collaborator",
+        image: m.image,
+        assigned: Boolean(m.userId && assignedIds.has(m.userId)),
+        isPending: m.isPending,
+        role: [m.role],
       })),
-    [users, assignedIds]
+    [members, assignedIds]
   );
 
   const { filteredData, ghostText, isSuggestionAvailable, inputProps } =
-    useSearchWithSuggestions(contacts, ["name", "email"], {
+    useSearchWithSuggestions(contacts, ["name", "subtitle"], {
       commands: [
         {
           trigger: ":assigned",
@@ -94,11 +107,17 @@ export default function AssigneePopup({
     });
 
   const handleToggleAssign = async (contact: AssigneeContactItem) => {
+    if (!contact.userId) {
+      toast.info(
+        `${contact.name} is invited — they can be assigned once they sign in with SSE Accounts.`
+      );
+      return;
+    }
     if (busyUserId) return;
-    setBusyUserId(contact.id);
+    setBusyUserId(contact.userId);
     try {
       const res = await dispatch(
-        toggleTaskAssignee({ taskId, userId: contact.id })
+        toggleTaskAssignee({ taskId, userId: contact.userId })
       );
       if (res) {
         toast.success(
@@ -111,6 +130,38 @@ export default function AssigneePopup({
       }
     } finally {
       setBusyUserId(null);
+    }
+  };
+
+  const handleInviteNew = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = inviteInput.trim();
+    if (!cleaned || inviting || !boardId) return;
+    setInviting(true);
+    try {
+      const res = await fetch(`/api/kanban/${boardId}/members`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: cleaned }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || "Could not invite user");
+        return;
+      }
+      setInviteInput("");
+      toast.success(`Invited ${data.member?.name || cleaned}`);
+      await loadMembers();
+
+      // If invited user already exists in DB, assign them to this task right away!
+      if (data.member?.userId) {
+        await dispatch(
+          toggleTaskAssignee({ taskId, userId: data.member.userId })
+        );
+      }
+    } finally {
+      setInviting(false);
     }
   };
 
@@ -131,9 +182,10 @@ export default function AssigneePopup({
         className="MuiTypography-root MuiTypography-h6 MuiDialogTitle-root css-1hz9ieu"
         id="contacts-dialog-title"
       >
-        Contacts <span>({filteredData.length})</span>
+        Board Members <span>({filteredData.length})</span>
       </h2>
 
+      {/* Search Bar */}
       <div className="MuiBox-root css-1xyf6vd">
         <div className="MuiFormControl-root MuiFormControl-fullWidth MuiTextField-root css-1vbfw84">
           <div className="MuiInputBase-root MuiOutlinedInput-root MuiInputBase-colorPrimary MuiInputBase-fullWidth MuiInputBase-formControl MuiInputBase-adornedStart css-14woefd">
@@ -168,7 +220,7 @@ export default function AssigneePopup({
               <input
                 {...inputProps}
                 aria-invalid="false"
-                placeholder="Search contacts..."
+                placeholder="Search invited members..."
                 className="MuiInputBase-input MuiOutlinedInput-input MuiInputBase-inputAdornedStart css-1wr7rf5"
                 type="text"
                 style={{
@@ -177,28 +229,6 @@ export default function AssigneePopup({
                   backgroundColor: "transparent",
                 }}
               />
-
-              {isSuggestionAvailable && (
-                <div
-                  style={{
-                    position: "absolute",
-                    right: 0,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    zIndex: 2,
-                    pointerEvents: "none",
-                    backgroundColor: "rgba(145, 158, 171, 0.16)",
-                    color: "#637381",
-                    fontSize: "0.75rem",
-                    fontWeight: 700,
-                    padding: "2px 6px",
-                    borderRadius: "4px",
-                    marginRight: "8px",
-                  }}
-                >
-                  Tab
-                </div>
-              )}
             </div>
 
             <fieldset
@@ -215,10 +245,63 @@ export default function AssigneePopup({
         </div>
       </div>
 
+      {/* Inline Invite New Collaborator / Assignee Box (Owner Only) */}
+      {canManage && (
+        <form
+          onSubmit={handleInviteNew}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "0 24px 12px",
+          }}
+        >
+          <input
+            type="text"
+            value={inviteInput}
+            onChange={(e) => setInviteInput(e.target.value)}
+            placeholder="Invite by SSE @username or email..."
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: "8px 11px",
+              borderRadius: "8px",
+              border: "1px solid rgba(145, 158, 171, 0.35)",
+              fontSize: "0.8rem",
+              outline: "none",
+              color: "#1c252e",
+              background: "#f9fafb",
+            }}
+          />
+          <button
+            type="submit"
+            disabled={!inviteInput.trim() || inviting}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "8px 12px",
+              borderRadius: "8px",
+              border: "none",
+              background: "#1c252e",
+              color: "#ffffff",
+              fontSize: "0.76rem",
+              fontWeight: 700,
+              cursor: "pointer",
+              flexShrink: 0,
+              opacity: !inviteInput.trim() || inviting ? 0.5 : 1,
+            }}
+          >
+            <UserPlus size={13} />
+            {inviting ? "..." : "Invite"}
+          </button>
+        </form>
+      )}
+
       <div className="MuiDialogContent-root css-14n9uno">
         {loading ? (
           <div className="py-10 text-center text-sm text-[#637381]">
-            Loading workspace members...
+            Loading board members...
           </div>
         ) : filteredData.length > 0 ? (
           <Scrollbar className="css-qupq2h">
@@ -226,7 +309,7 @@ export default function AssigneePopup({
               {filteredData.map((assignee) => (
                 <li
                   className="MuiBox-root css-16e1mtx"
-                  key={assignee.id}
+                  key={assignee.memberId}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -250,11 +333,10 @@ export default function AssigneePopup({
                         src={assignee.image}
                       />
                     ) : (
-                      assignee.name.slice(0, 2).toUpperCase()
+                      assignee.name.replace(/^@/, "").slice(0, 2).toUpperCase()
                     )}
                   </div>
 
-                  {/* Fixed minWidth: 0 + ellipsis so email NEVER overlaps Assign button on mobile */}
                   <div
                     className="MuiListItemText-root MuiListItemText-multiline css-1u2pfww"
                     style={{
@@ -284,13 +366,28 @@ export default function AssigneePopup({
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {assignee.email}
+                      {assignee.subtitle}
                     </span>
                   </div>
 
-                  {assignee.assigned ? (
+                  {assignee.isPending ? (
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        color: "#b76e00",
+                        background: "rgba(255, 171, 0, 0.16)",
+                        padding: "4px 8px",
+                        borderRadius: "8px",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Pending
+                    </span>
+                  ) : assignee.assigned ? (
                     <button
-                      disabled={busyUserId === assignee.id}
+                      disabled={busyUserId === assignee.userId}
                       onClick={() => void handleToggleAssign(assignee)}
                       className="MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeSmall MuiButton-textSizeSmall MuiButton-colorPrimary MuiButton-disableElevation css-15x51wu"
                       style={{ flexShrink: 0, whiteSpace: "nowrap" }}
@@ -304,7 +401,7 @@ export default function AssigneePopup({
                     </button>
                   ) : (
                     <button
-                      disabled={busyUserId === assignee.id}
+                      disabled={busyUserId === assignee.userId}
                       onClick={() => void handleToggleAssign(assignee)}
                       className="MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textInherit MuiButton-sizeSmall MuiButton-textSizeSmall MuiButton-colorInherit MuiButton-disableElevation css-p6bh2o"
                       style={{ flexShrink: 0, whiteSpace: "nowrap" }}
@@ -324,12 +421,10 @@ export default function AssigneePopup({
         ) : (
           <div className="MuiBox-root css-w8q2b7">
             <h6 className="MuiTypography-root MuiTypography-h6 css-uthcfe">
-              Not found
+              No members found
             </h6>
             <p className="MuiTypography-root MuiTypography-body2 css-1xg7yei">
-              No results found for &nbsp;
-              <strong>&ldquo;{inputProps.value}&rdquo;</strong>.
-              <br /> Try checking for typos or using complete words.
+              Invite people using their SSE username or email above.
             </p>
           </div>
         )}

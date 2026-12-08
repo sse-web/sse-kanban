@@ -11,6 +11,8 @@ import type {
   IKanbanTopic,
   IKanbanComment,
   IKanbanSubtask,
+  IKanbanAccess,
+  IKanbanAccessError,
 } from "../../types";
 import { sort } from "../../utils/sort";
 import type { Priority } from "@prisma/client";
@@ -53,6 +55,8 @@ function findTaskInTopic(
 const initialState: IKanbanState = {
   isLoading: false,
   error: null,
+  accessError: null,
+  access: null,
   board: null,
   currentTopic: null,
   currentTask: null,
@@ -69,6 +73,44 @@ const slice = createSlice({
     hasError(state, action: PayloadAction<Error | string>) {
       state.isLoading = false;
       state.error = action.payload;
+    },
+
+    setAccessError(state, action: PayloadAction<IKanbanAccessError>) {
+      state.isLoading = false;
+      state.accessError = action.payload;
+      if (action.payload) {
+        state.currentTopic = null;
+        state.board = null;
+        state.access = null;
+      }
+    },
+
+    setBoardAccess(state, action: PayloadAction<IKanbanAccess | null>) {
+      state.access = action.payload;
+    },
+
+    updateBoardMetaSuccess(
+      state,
+      action: PayloadAction<{
+        title?: string;
+        description?: string;
+        visibility?: "public" | "private" | "unlisted";
+      }>
+    ) {
+      if (state.board) {
+        if (action.payload.title !== undefined) state.board.title = action.payload.title;
+        if (action.payload.description !== undefined)
+          state.board.description = action.payload.description;
+        if (action.payload.visibility !== undefined)
+          state.board.visibility = action.payload.visibility;
+      }
+      if (state.access) {
+        if (action.payload.title !== undefined) state.access.boardTitle = action.payload.title;
+        if (action.payload.description !== undefined)
+          state.access.boardDescription = action.payload.description;
+        if (action.payload.visibility !== undefined)
+          state.access.visibility = action.payload.visibility;
+      }
     },
 
     getBoardSuccess(
@@ -88,8 +130,15 @@ const slice = createSlice({
       }
     },
 
-    setCurrentTopic(state, action: PayloadAction<IKanbanTopic>) {
+    setCurrentTopic(
+      state,
+      action: PayloadAction<IKanbanTopic & { access?: IKanbanAccess }>
+    ) {
       state.isLoading = false;
+      state.accessError = null;
+      if (action.payload.access) {
+        state.access = action.payload.access;
+      }
       state.currentTopic = {
         ...action.payload,
         columns: normalizeColumns(action.payload.columns),
@@ -347,13 +396,53 @@ export const { previewColumns } = slice.actions;
 export function getBoard(boardId: string) {
   return async (dispatch: Dispatch) => {
     dispatch(actions.startLoading());
+    dispatch(actions.setAccessError(null));
     try {
-      const response = await axios.get<IKanbanBoard>(`/api/kanban/${boardId}`);
+      const response = await axios.get<IKanbanBoard & { access?: IKanbanAccess }>(
+        `/api/kanban/${boardId}`
+      );
+      if (response.data.access) {
+        dispatch(actions.setBoardAccess(response.data.access));
+      }
       dispatch(
         actions.getBoardSuccess({ board: response.data, currentTopic: null })
       );
+    } catch (error: any) {
+      const status = error?.response?.status;
+      if (status === 401) dispatch(actions.setAccessError("unauthorized"));
+      else if (status === 403) dispatch(actions.setAccessError("forbidden"));
+      else if (status === 404) dispatch(actions.setAccessError("not_found"));
+      else dispatch(actions.hasError(error as Error));
+    }
+  };
+}
+
+export function updateBoardDetails({
+  boardId,
+  title,
+  description,
+  visibility,
+}: {
+  boardId: string;
+  title: string;
+  description: string;
+  visibility: "public" | "private" | "unlisted";
+}) {
+  return async (dispatch: Dispatch) => {
+    try {
+      await axios.patch(`/api/kanban/${boardId}`, {
+        title,
+        description,
+        visibility,
+      });
+      dispatch(
+        actions.updateBoardMetaSuccess({ title, description, visibility })
+      );
+      emitKanbanMutation("board:update");
+      return true;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
+      return false;
     }
   };
 }
@@ -501,12 +590,16 @@ export function setTopic(boardId: string, topicId: string) {
   return async (dispatch: Dispatch) => {
     dispatch(actions.startLoading());
     try {
-      const response = await axios.get<IKanbanTopic>(
+      const response = await axios.get<IKanbanTopic & { access?: IKanbanAccess }>(
         `/api/kanban/${boardId}/${topicId}`
       );
       dispatch(actions.setCurrentTopic(response.data));
-    } catch (error) {
-      dispatch(actions.hasError(error as Error));
+    } catch (error: any) {
+      const status = error?.response?.status;
+      if (status === 401) dispatch(actions.setAccessError("unauthorized"));
+      else if (status === 403) dispatch(actions.setAccessError("forbidden"));
+      else if (status === 404) dispatch(actions.setAccessError("not_found"));
+      else dispatch(actions.hasError(error as Error));
     }
   };
 }

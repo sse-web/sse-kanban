@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { resolveBoardAccess } from "@/lib/board-access";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -11,23 +12,31 @@ export async function GET(
 ) {
   const { id: boardId } = await params;
   const session = await getServerSession(req);
-  if (!session?.user.id) {
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const access = await resolveBoardAccess(boardId, session?.user ?? null);
+
+  if (!access) {
+    return NextResponse.json({ message: "Board not found" }, { status: 404 });
+  }
+
+  if (!access.canView) {
+    if (!session?.user) {
+      return NextResponse.json(
+        { message: "Sign in required to view this private board." },
+        { status: 401 }
+      );
+    }
+    return NextResponse.json(
+      { message: "You are not invited to this private board." },
+      { status: 403 }
+    );
   }
 
   try {
-    const board = await db.board.findFirst({
-      where: {
-        id: boardId,
-        OR: [
-          { userId: session.user.id },
-          { visibility: "public" },
-          { visibility: "unlisted" },
-        ],
-      },
+    const board = await db.board.findUnique({
+      where: { id: boardId },
       include: {
         user: {
-          select: { id: true, name: true, email: true, image: true },
+          select: { id: true, name: true, username: true, image: true },
         },
         topic: {
           orderBy: { createdAt: "desc" },
@@ -44,11 +53,73 @@ export async function GET(
     if (!board) {
       return NextResponse.json({ message: "Board not found" }, { status: 404 });
     }
-    return NextResponse.json(board);
+
+    return NextResponse.json({
+      ...board,
+      access: {
+        isOwner: access.isOwner,
+        isInvited: access.isInvited,
+        canView: access.canView,
+        canEdit: access.canEdit,
+        canManage: access.canManage,
+        visibility: access.visibility,
+        ownerUsername: access.ownerUsername,
+      },
+    });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id: boardId } = await params;
+  const session = await getServerSession(req);
+  if (!session?.user.id) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const access = await resolveBoardAccess(boardId, session.user);
+  if (!access) {
+    return NextResponse.json({ message: "Board not found" }, { status: 404 });
+  }
+  if (!access.canManage) {
+    return NextResponse.json(
+      { message: "Only the board owner can edit board details." },
+      { status: 403 }
+    );
+  }
+
+  const body = await req.json().catch(() => null);
+  const updates: {
+    title?: string;
+    description?: string;
+    visibility?: "public" | "private" | "unlisted";
+  } = {};
+
+  if (typeof body?.title === "string" && body.title.trim().length >= 2) {
+    updates.title = body.title.trim();
+  }
+  if (typeof body?.description === "string") {
+    updates.description = body.description.trim();
+  }
+  if (
+    body?.visibility === "public" ||
+    body?.visibility === "private" ||
+    body?.visibility === "unlisted"
+  ) {
+    updates.visibility = body.visibility;
+  }
+
+  const updated = await db.board.update({
+    where: { id: boardId },
+    data: updates,
+  });
+
+  return NextResponse.json({ ok: true, board: updated });
 }
 
 export async function POST(
@@ -59,6 +130,17 @@ export async function POST(
   const session = await getServerSession(req);
   if (!session?.user.id) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const access = await resolveBoardAccess(boardId, session.user);
+  if (!access) {
+    return NextResponse.json({ message: "Board not found" }, { status: 404 });
+  }
+  if (!access.canEdit) {
+    return NextResponse.json(
+      { message: "Only invited collaborators can create topics on this board." },
+      { status: 403 }
+    );
   }
 
   const body = await req.json().catch(() => null);
@@ -73,24 +155,13 @@ export async function POST(
     );
   }
 
-  const board = await db.board.findFirst({
-    where: {
-      id: boardId,
-      OR: [{ userId: session.user.id }, { visibility: "public" }],
-    },
-  });
-
-  if (!board) {
-    return NextResponse.json({ message: "Board not found" }, { status: 404 });
-  }
-
   const topic = await db.topic.create({
     data: {
       name,
       description,
       status: "open",
       userId: session.user.id,
-      boardId: board.id,
+      boardId,
       columns: {
         create: [
           { title: "To Do", position: 0 },
@@ -102,7 +173,7 @@ export async function POST(
   });
 
   return NextResponse.json(
-    { topic, url: `/kanban/${board.id}/${topic.id}` },
+    { topic, url: `/kanban/${boardId}/${topic.id}` },
     { status: 201 }
   );
 }
@@ -117,20 +188,15 @@ export async function DELETE(
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   }
 
-  const isAdmin =
-    session.user.role === "admin" ||
-    session.user.role === "head" ||
-    session.user.roles.includes("admin") ||
-    session.user.roles.includes("head") ||
-    session.user.permissions.includes("*");
-
-  const board = await db.board.findFirst({
-    where: isAdmin ? { id: boardId } : { id: boardId, userId: session.user.id },
-    select: { id: true },
-  });
-
-  if (!board) {
+  const access = await resolveBoardAccess(boardId, session.user);
+  if (!access) {
     return NextResponse.json({ message: "Board not found" }, { status: 404 });
+  }
+  if (!access.canManage) {
+    return NextResponse.json(
+      { message: "Only the board owner can delete this board." },
+      { status: 403 }
+    );
   }
 
   const topics = await db.topic.findMany({
@@ -170,6 +236,7 @@ export async function DELETE(
   if (topicIds.length > 0) {
     await db.topic.deleteMany({ where: { id: { in: topicIds } } });
   }
+  await db.boardMember.deleteMany({ where: { boardId } });
   await db.board.delete({ where: { id: boardId } });
 
   return NextResponse.json({ ok: true, id: boardId });

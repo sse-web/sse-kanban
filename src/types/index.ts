@@ -1,8 +1,26 @@
 import type { Prisma, Subtask } from "@prisma/client";
 
+export interface IKanbanAccess {
+  boardId: string;
+  boardTitle: string;
+  boardDescription: string;
+  visibility: "public" | "private" | "unlisted";
+  ownerName: string;
+  ownerUsername: string | null;
+  isOwner: boolean;
+  isInvited: boolean;
+  canView: boolean;
+  canEdit: boolean;
+  canManage: boolean;
+}
+
+export type IKanbanAccessError = "unauthorized" | "forbidden" | "not_found" | null;
+
 export type IKanbanState = {
   isLoading: boolean;
   error: Error | string | null;
+  accessError: IKanbanAccessError;
+  access: IKanbanAccess | null;
   board: IKanbanBoard | null;
   currentTopic: IKanbanTopic | null;
   currentTask: IKanbanTask | null;

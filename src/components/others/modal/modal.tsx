@@ -24,6 +24,8 @@ export default function Modal({
 }: ModalProps) {
   const { register, unregister } = useModalRegistry();
   const id = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) {
@@ -36,19 +38,20 @@ export default function Modal({
       <DefaultModal
         onClose={() => {
           unregister(id);
-          onClose();
+          onCloseRef.current();
         }}
         id={id}
-        // disableClickAway={!isTopModal(id)}
         style={style}
         classNames={classNames}
       >
         {children}
       </DefaultModal>
     );
+  }, [open, id, register, unregister, children, style, classNames]);
 
+  useEffect(() => {
     return () => unregister(id);
-  }, [id, register, unregister, onClose, children]);
+  }, [id, unregister]);
 
   return null;
 }

@@ -10,7 +10,8 @@ import {
 
 export default function Subtasks() {
   const dispatch = useDispatch();
-  const { currentTask } = useSelector((state) => state.kanban);
+  const { currentTask, access } = useSelector((state) => state.kanban);
+  const canEdit = Boolean(access?.canEdit);
   const [newTitle, setNewTitle] = useState("");
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -113,7 +114,7 @@ export default function Subtasks() {
                   <input
                     className="PrivateSwitchBase-input css-j8yymo"
                     type="checkbox"
-                    disabled={busyId === task.id}
+                    disabled={!canEdit || busyId === task.id}
                     checked={task.completed}
                     onChange={() => void handleToggle(task.id, !task.completed)}
                     name={task.title}
@@ -150,6 +151,7 @@ export default function Subtasks() {
                 </span>
               </label>
 
+              {canEdit && (
               <button
                 type="button"
                 disabled={busyId === task.id}
@@ -169,6 +171,7 @@ export default function Subtasks() {
               >
                 <Trash2 size={15} />
               </button>
+              )}
             </div>
           ))}
         </div>
@@ -179,6 +182,7 @@ export default function Subtasks() {
       )}
 
       {/* Clean inline input box to create subtasks (replaces window.prompt) */}
+      {canEdit && (
       <form
         onSubmit={handleAddSubtask}
         style={{
@@ -232,6 +236,7 @@ export default function Subtasks() {
           {adding ? "Adding..." : "Add"}
         </button>
       </form>
+      )}
     </div>
   );
 }

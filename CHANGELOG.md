@@ -5,6 +5,19 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-08
+
+### Added
+- **Board Collaborators & Invites (`BoardMember` Prisma Model)**: Added `GET / POST / DELETE /api/kanban/[id]/members` to invite people by SSE Accounts `@username` or email, automatically link pending invites when they sign in via SSE Accounts SSO, and show invited boards directly on their `/` dashboard with an **Invited** badge.
+- **Three-Dots Board Menu**: Added a `⋮` menu on both the Kanban board header and Home board cards to **Edit board details** (title, description, visibility), **Invite & manage people**, **Copy link**, visit **`/u/[username]`**, and **Delete board**.
+- **Public User Kanban Profiles (`/u/[username]`)**: Added `GET /api/u/[username]` and `/u/[username]` pulling live profile data from SSE Accounts (`SSE_ACCOUNTS_URL/api/u/[username]`) and listing all **Public** boards owned by that username without requiring login.
+- **Public & Unlisted Read-Only Access**: Public boards and Unlisted direct links now open without login in clean **View Only** mode; strictly the board owner and invited collaborators can edit columns, tasks, subtasks, likes, assignees, or comments (enforced in both UI and every `/api/kanban/**` API route).
+- **Board-Scoped Assignee Picker with Inline Invite**: Clicking `+` on Assignee now loads the board owner and invited members and lets the owner invite and immediately assign new people directly from the popup.
+
+### Fixed
+- **Column Black Borders**: Fixed `.css-ul2ssc::before` in `src/style/kanban/topic.css` and `src/style/main.css` by setting `border: 1px solid transparent;` so Tailwind v4 preflight no longer renders black lines around Kanban columns.
+- **Assignee `+` Client-Side Exception**: Moved Redux `<Provider store={store}>` into root `src/app/layout.tsx` above `ModalProvider` so modal portals like `AssigneePopup` have Redux context access instead of crashing on open.
+
 ## [2.1.0] - 2026-12-08
 
 ### Added

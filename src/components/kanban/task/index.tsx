@@ -7,6 +7,7 @@ import { TaskAssignees, TaskPriority, TaskStats } from "./components";
 interface TaskProps {
   task: IKanbanTask;
   index: number;
+  canEdit?: boolean;
 }
 
 export default function Task(props: TaskProps) {
@@ -26,7 +27,7 @@ export default function Task(props: TaskProps) {
   };
 
   return (
-    <Draggable draggableId={props.task.id} index={props.index}>
+    <Draggable draggableId={props.task.id} index={props.index} isDragDisabled={props.canEdit === false}>
       {(provided) => (
         <li
           data-task-id={props.task.id}

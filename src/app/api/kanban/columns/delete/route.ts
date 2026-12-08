@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { resolveBoardAccess, resolveBoardIdFromColumn } from "@/lib/board-access";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -9,7 +10,16 @@ export async function POST(req: NextRequest) {
   }
 
   const { columnId } = await req.json();
-  await db.column.delete({ where: { id: columnId } });
+  if (!columnId) {
+    return NextResponse.json({ message: "Missing columnId" }, { status: 400 });
+  }
 
+  const boardId = await resolveBoardIdFromColumn(columnId);
+  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
+  if (!access?.canEdit) {
+    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
+  }
+
+  await db.column.delete({ where: { id: columnId } });
   return NextResponse.json({ message: "Column deleted" });
 }

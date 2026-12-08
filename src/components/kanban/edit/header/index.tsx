@@ -19,7 +19,7 @@ export default function KanbanEditHeader({
   ref,
   handleClose,
 }: KanbanEditHeaderProps) {
-  const { currentTask } = useSelector((state) => state.kanban);
+  const { currentTask, access } = useSelector((state) => state.kanban);
   if (!currentTask) return null;
 
   return (
@@ -41,7 +41,7 @@ export default function KanbanEditHeader({
       <KanbanHeaderToolbar handleClose={handleClose} />
       <KanbanHeaderTabs tab={tab} setTab={setTab} />
       <Scrollbar className="css-s7urjx">{children}</Scrollbar>
-      {tab === "comments" && <CommentBox />}
+      {tab === "comments" && access?.canEdit && <CommentBox />}
     </div>
   );
 }

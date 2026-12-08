@@ -1,5 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { resolveBoardAccess, resolveBoardIdFromTask } from "@/lib/board-access";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import type { Priority, Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -32,35 +33,31 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
   }
 
+  const boardId = await resolveBoardIdFromTask(taskId);
+  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
+  if (!access?.canEdit) {
+    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
+  }
+
   const updateFields: Prisma.TaskUncheckedUpdateInput = {};
   if (typeof data.name === "string" && data.name.trim()) {
     updateFields.name = data.name.trim();
   }
-  if (data.description !== undefined) {
-    updateFields.description = data.description;
-  }
-  if (data.priority !== undefined) {
-    updateFields.priority = data.priority;
-  }
+  if (data.description !== undefined) updateFields.description = data.description;
+  if (data.priority !== undefined) updateFields.priority = data.priority;
   if (Array.isArray(data.dueDate)) {
     const validDates = data.dueDate
       .map((d) => new Date(d))
       .filter((d) => !Number.isNaN(d.getTime()));
-    if (validDates.length > 0) {
-      updateFields.due = validDates;
-    }
+    if (validDates.length > 0) updateFields.due = validDates;
   }
   if (Array.isArray(data.labels)) {
     updateFields.labels = Array.from(
       new Set(data.labels.map((l) => String(l).trim()).filter(Boolean))
     );
   }
-  if (Array.isArray(data.attachments)) {
-    updateFields.attachments = data.attachments;
-  }
-  if (typeof data.completed === "boolean") {
-    updateFields.completed = data.completed;
-  }
+  if (Array.isArray(data.attachments)) updateFields.attachments = data.attachments;
+  if (typeof data.completed === "boolean") updateFields.completed = data.completed;
 
   if (targetColumnId && targetColumnId !== columnId) {
     await db.task.updateMany({

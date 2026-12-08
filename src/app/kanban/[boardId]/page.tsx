@@ -3,8 +3,26 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Columns3, Layers, Plus, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Columns3,
+  Eye,
+  Layers,
+  Lock,
+  LogIn,
+  MoreVertical,
+  Plus,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
+import { getUserSession } from "@/context/session";
+import { useGlobalSelect } from "@/components/others/mui/select";
+import {
+  EditBoardDetailsModal,
+  InviteBoardMembersModal,
+} from "@/components/kanban/others/board-modals";
 
 interface TopicItem {
   id: string;
@@ -19,17 +37,28 @@ interface BoardDetail {
   id: string;
   title: string;
   description: string;
+  visibility: "public" | "private" | "unlisted";
   topic: TopicItem[];
+  access?: {
+    canEdit: boolean;
+    canManage: boolean;
+    ownerUsername: string | null;
+  };
 }
 
 export default function BoardTopicsPage() {
   const params = useParams<{ boardId: string }>();
   const router = useRouter();
+  const { signIn } = getUserSession();
+  const { openSelect } = useGlobalSelect();
   const boardId = params?.boardId || "";
 
   const [board, setBoard] = useState<BoardDetail | null>(null);
+  const [statusError, setStatusError] = useState<401 | 403 | 404 | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
   const [topicName, setTopicName] = useState("");
   const [topicDesc, setTopicDesc] = useState("");
   const [creating, setCreating] = useState(false);
@@ -37,6 +66,7 @@ export default function BoardTopicsPage() {
   const loadBoard = useCallback(async () => {
     if (!boardId) return;
     setLoading(true);
+    setStatusError(null);
     try {
       const res = await fetch(`/api/kanban/${boardId}`, {
         cache: "no-store",
@@ -47,6 +77,11 @@ export default function BoardTopicsPage() {
         setBoard(data);
       } else {
         setBoard(null);
+        if (res.status === 401 || res.status === 403) {
+          setStatusError(res.status);
+        } else {
+          setStatusError(404);
+        }
       }
     } finally {
       setLoading(false);
@@ -56,6 +91,9 @@ export default function BoardTopicsPage() {
   useEffect(() => {
     void loadBoard();
   }, [loadBoard]);
+
+  const canEdit = Boolean(board?.access?.canEdit);
+  const canManage = Boolean(board?.access?.canManage);
 
   async function handleCreateTopic(e: React.FormEvent) {
     e.preventDefault();
@@ -87,10 +125,35 @@ export default function BoardTopicsPage() {
     }
   }
 
+  function handleMenu(e: React.MouseEvent<HTMLButtonElement>) {
+    if (!board) return;
+    const options: Array<{ id: string; label: string; value: string }> = [];
+    if (canManage) {
+      options.push({ id: "edit", label: "Edit board details", value: "edit" });
+      options.push({ id: "invite", label: "Invite & manage people", value: "invite" });
+    } else if (canEdit) {
+      options.push({ id: "invite", label: "View board people", value: "invite" });
+    }
+    options.push({ id: "copy", label: "Copy link", value: "copy" });
+
+    openSelect({
+      trigger: e.currentTarget,
+      options,
+      onSelect: async (val) => {
+        if (val === "edit") setShowEdit(true);
+        else if (val === "invite") setShowInvite(true);
+        else if (val === "copy") {
+          await navigator.clipboard.writeText(window.location.href).catch(() => {});
+          toast.success("Board link copied");
+        }
+      },
+    });
+  }
+
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_12%_0%,rgba(0,167,111,0.08),transparent_36%),#ffffff] text-[#1c252e]">
-      <header className="sticky top-0 z-30 border-b border-slate-400/20 bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
+      <header className="sticky top-0 z-30 border-b border-slate-400/20 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <Link
             href="/"
             className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] no-underline transition hover:bg-[#f4f6f8]"
@@ -98,26 +161,77 @@ export default function BoardTopicsPage() {
             <ArrowLeft className="h-4 w-4" />
             All Boards
           </Link>
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white shadow-[0_8px_18px_-6px_rgba(28,37,46,0.35)] transition hover:bg-[#00a76f]"
-          >
-            <Plus className="h-4 w-4" />
-            New Topic
-          </button>
+          <div className="flex items-center gap-2">
+            {board && !canEdit && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-bold text-[#454f5b]">
+                <Eye className="h-3.5 w-3.5" />
+                View Only
+              </span>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setShowCreate(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#1c252e] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#00a76f]"
+              >
+                <Plus className="h-4 w-4" />
+                New Topic
+              </button>
+            )}
+            {board && (
+              <button
+                type="button"
+                onClick={handleMenu}
+                aria-label="Board options"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] border border-slate-400/35 bg-white text-[#1c252e] hover:bg-[#f4f6f8]"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 pb-16 pt-9">
+      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-5">
         {loading ? (
           <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((n) => (
-              <div
-                key={n}
-                className="h-44 animate-pulse rounded-[18px] bg-[#f4f6f8]"
-              />
+              <div key={n} className="h-44 animate-pulse rounded-[18px] bg-[#f4f6f8]" />
             ))}
+          </div>
+        ) : statusError === 401 ? (
+          <div className="mx-auto mt-10 flex max-w-md flex-col items-center gap-3 rounded-3xl border border-dashed border-slate-400/35 bg-[#f9fafb] p-10 text-center">
+            <Lock className="h-9 w-9 text-[#00a76f]" />
+            <h2 className="font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#1c252e]">
+              Private Board
+            </h2>
+            <p className="text-xs text-[#637381]">
+              Sign in with your SSE Account to access this private board.
+            </p>
+            <button
+              type="button"
+              onClick={() => signIn(`/kanban/${boardId}`)}
+              className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1c252e] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#00a76f]"
+            >
+              <LogIn className="h-4 w-4" />
+              Sign in with SSE Accounts
+            </button>
+          </div>
+        ) : statusError === 403 ? (
+          <div className="mx-auto mt-10 flex max-w-md flex-col items-center gap-3 rounded-3xl border border-dashed border-slate-400/35 bg-[#f9fafb] p-10 text-center">
+            <ShieldAlert className="h-9 w-9 text-[#b76e00]" />
+            <h2 className="font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#1c252e]">
+              Invite Required
+            </h2>
+            <p className="text-xs text-[#637381]">
+              You need an invite from the board owner to view this private board.
+            </p>
+            <Link
+              href="/"
+              className="mt-2 inline-flex items-center gap-2 rounded-xl bg-[#1c252e] px-5 py-2.5 text-xs font-bold text-white no-underline hover:bg-[#00a76f]"
+            >
+              Back to Home
+            </Link>
           </div>
         ) : !board ? (
           <div className="flex flex-col items-center gap-3 rounded-[20px] border-[1.5px] border-dashed border-slate-400/35 bg-[#f9fafb] px-5 py-14 text-center">
@@ -149,17 +263,16 @@ export default function BoardTopicsPage() {
                 <h3 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
                   No topics yet
                 </h3>
-                <p className="mb-2 text-sm text-[#637381]">
-                  Create your first topic to start adding columns and tasks.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(true)}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white hover:bg-[#00a76f]"
-                >
-                  <Plus className="h-4 w-4" />
-                  Create Topic
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCreate(true)}
+                    className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white hover:bg-[#00a76f]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Create Topic
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -207,7 +320,7 @@ export default function BoardTopicsPage() {
         )}
       </main>
 
-      {showCreate && (
+      {showCreate && canEdit && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
           onClick={() => setShowCreate(false)}
@@ -269,6 +382,28 @@ export default function BoardTopicsPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {board && (
+        <>
+          <EditBoardDetailsModal
+            open={showEdit}
+            boardId={board.id}
+            initialTitle={board.title}
+            initialDescription={board.description}
+            initialVisibility={board.visibility}
+            onClose={() => setShowEdit(false)}
+            onSaved={(updated) =>
+              setBoard((prev) => (prev ? { ...prev, ...updated } : prev))
+            }
+          />
+          <InviteBoardMembersModal
+            open={showInvite}
+            boardId={board.id}
+            boardTitle={board.title}
+            onClose={() => setShowInvite(false)}
+          />
+        </>
       )}
     </div>
   );

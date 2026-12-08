@@ -1,5 +1,10 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import {
+  resolveBoardAccess,
+  resolveBoardIdFromSubtask,
+  resolveBoardIdFromTask,
+} from "@/lib/board-access";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -19,6 +24,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const boardId = await resolveBoardIdFromTask(taskId);
+  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
+  if (!access?.canEdit) {
+    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
+  }
+
   const position = await db.subtask.count({ where: { taskId } });
   const subtask = await db.subtask.create({
     data: { taskId, title, completed: false, position },
@@ -36,10 +47,13 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const subtaskId = typeof body?.subtaskId === "string" ? body.subtaskId : "";
   if (!subtaskId) {
-    return NextResponse.json(
-      { message: "subtaskId is required" },
-      { status: 400 }
-    );
+    return NextResponse.json({ message: "subtaskId is required" }, { status: 400 });
+  }
+
+  const boardId = await resolveBoardIdFromSubtask(subtaskId);
+  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
+  if (!access?.canEdit) {
+    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
 
   const updates: { completed?: boolean; title?: string } = {};
@@ -64,10 +78,13 @@ export async function DELETE(req: NextRequest) {
 
   const subtaskId = req.nextUrl.searchParams.get("subtaskId");
   if (!subtaskId) {
-    return NextResponse.json(
-      { message: "subtaskId is required" },
-      { status: 400 }
-    );
+    return NextResponse.json({ message: "subtaskId is required" }, { status: 400 });
+  }
+
+  const boardId = await resolveBoardIdFromSubtask(subtaskId);
+  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
+  if (!access?.canEdit) {
+    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
 
   await db.subtask.delete({ where: { id: subtaskId } });
