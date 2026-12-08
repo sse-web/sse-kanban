@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
   const stateCookie = createOAuthStateCookieValue({
     state,
     codeVerifier,
+    redirectUri: cfg.redirectUri,
     returnTo,
     createdAt: Date.now(),
   });

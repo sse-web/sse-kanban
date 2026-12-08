@@ -21,6 +21,7 @@ interface StoredSessionPayload {
 interface OAuthStatePayload {
   state: string;
   codeVerifier: string;
+  redirectUri: string;
   returnTo: string;
   createdAt: number;
 }

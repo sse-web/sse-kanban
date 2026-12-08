@@ -40,13 +40,16 @@ export async function GET(req: NextRequest) {
   const cfg = getOAuthConfig(req);
   if (!cfg.clientId) return redirectWithError(req, "missing_client_id");
 
+  const redirectUri = savedState.redirectUri || cfg.redirectUri;
+
   try {
+    // RFC 6749 §2.3 / OAuth 2.1: use strictly ONE client authentication method.
+    // SSE Accounts registers confidential clients with `client_secret_basic`.
     const form = new URLSearchParams({
       grant_type: "authorization_code",
       code,
-      redirect_uri: cfg.redirectUri,
+      redirect_uri: redirectUri,
       code_verifier: savedState.codeVerifier,
-      client_id: cfg.clientId,
     });
 
     const tokenHeaders: Record<string, string> = {
@@ -60,7 +63,8 @@ export async function GET(req: NextRequest) {
         "utf8"
       ).toString("base64");
       tokenHeaders.Authorization = `Basic ${basic}`;
-      form.set("client_secret", cfg.clientSecret);
+    } else {
+      form.set("client_id", cfg.clientId);
     }
 
     const tokenRes = await fetch(cfg.tokenEndpoint, {
@@ -71,8 +75,25 @@ export async function GET(req: NextRequest) {
     });
 
     if (!tokenRes.ok) {
-      console.error("SSE OAuth token exchange failed:", tokenRes.status);
-      return redirectWithError(req, "token_exchange_failed");
+      let detail = `http_${tokenRes.status}`;
+      try {
+        const errJson = (await tokenRes.json()) as {
+          error?: string;
+          error_description?: string;
+        };
+        if (errJson?.error) {
+          detail = errJson.error_description
+            ? `${errJson.error}: ${errJson.error_description}`
+            : errJson.error;
+        }
+      } catch {
+        /* non-JSON upstream error */
+      }
+      console.error("SSE OAuth token exchange failed:", tokenRes.status, detail);
+      return redirectWithError(
+        req,
+        `token_exchange_failed (${detail.slice(0, 120)})`
+      );
     }
 
     const tokenData = (await tokenRes.json()) as {
@@ -95,7 +116,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (!userRes.ok) {
-      return redirectWithError(req, "userinfo_failed");
+      return redirectWithError(req, `userinfo_failed_http_${userRes.status}`);
     }
 
     const claims = (await userRes.json()) as Record<string, unknown>;
