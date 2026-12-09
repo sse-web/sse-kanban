@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Columns3,
   Eye,
+  GitBranch,
   Layers,
   Lock,
   LogIn,
@@ -19,18 +20,28 @@ import {
 import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
 import { useGlobalSelect } from "@/components/others/mui/select";
+import { useDeleteModal } from "@/context/delete-modal";
 import {
   EditBoardDetailsModal,
+  EditTopicDetailsModal,
   InviteBoardMembersModal,
 } from "@/components/kanban/others/board-modals";
+import { GitHubIntegrationModal } from "@/components/kanban/others/github-modal";
+import type { IKanbanColumn, IKanbanGitHubLink } from "@/types";
 
 interface TopicItem {
   id: string;
   name: string;
   description: string | null;
-  status: string;
+  status: "open" | "closed";
+  githubLink?: IKanbanGitHubLink | null;
   _count?: { columns: number };
-  columns?: Array<{ _count: { tasks: number } }>;
+  columns?: Array<{
+    id: string;
+    title: string;
+    position: number;
+    _count: { tasks: number };
+  }>;
 }
 
 interface BoardDetail {
@@ -51,6 +62,7 @@ export default function BoardTopicsPage() {
   const router = useRouter();
   const { signIn } = getUserSession();
   const { openSelect } = useGlobalSelect();
+  const { openModal: openDeleteModal } = useDeleteModal();
   const boardId = params?.boardId || "";
 
   const [board, setBoard] = useState<BoardDetail | null>(null);
@@ -59,9 +71,12 @@ export default function BoardTopicsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
+
+  const [editingTopic, setEditingTopic] = useState<TopicItem | null>(null);
+  const [githubTopic, setGithubTopic] = useState<TopicItem | null>(null);
+
   const [topicName, setTopicName] = useState("");
   const [topicDesc, setTopicDesc] = useState("");
-  const [topicGithubUrl, setTopicGithubUrl] = useState("");
   const [creating, setCreating] = useState(false);
 
   const loadBoard = useCallback(async () => {
@@ -98,7 +113,7 @@ export default function BoardTopicsPage() {
 
   async function handleCreateTopic(e: React.FormEvent) {
     e.preventDefault();
-    if (!topicName.trim() && !topicGithubUrl.trim()) return;
+    if (!topicName.trim()) return;
     setCreating(true);
     try {
       const res = await fetch(`/api/kanban/${boardId}`, {
@@ -108,7 +123,6 @@ export default function BoardTopicsPage() {
         body: JSON.stringify({
           name: topicName.trim(),
           description: topicDesc.trim() || null,
-          githubRepoUrl: topicGithubUrl.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -120,7 +134,6 @@ export default function BoardTopicsPage() {
       setShowCreate(false);
       setTopicName("");
       setTopicDesc("");
-      setTopicGithubUrl("");
       if (data.url) router.push(data.url);
       else await loadBoard();
     } finally {
@@ -128,16 +141,24 @@ export default function BoardTopicsPage() {
     }
   }
 
-  function handleMenu(e: React.MouseEvent<HTMLButtonElement>) {
+  function handleBoardMenu(e: React.MouseEvent<HTMLButtonElement>) {
     if (!board) return;
     const options: Array<{ id: string; label: string; value: string }> = [];
     if (canManage) {
       options.push({ id: "edit", label: "Edit board details", value: "edit" });
-      options.push({ id: "invite", label: "Invite & manage people", value: "invite" });
+      options.push({
+        id: "invite",
+        label: "Invite & manage people",
+        value: "invite",
+      });
     } else if (canEdit) {
-      options.push({ id: "invite", label: "View board people", value: "invite" });
+      options.push({
+        id: "invite",
+        label: "View board people",
+        value: "invite",
+      });
     }
-    options.push({ id: "copy", label: "Copy link", value: "copy" });
+    options.push({ id: "copy", label: "Copy board link", value: "copy" });
 
     openSelect({
       trigger: e.currentTarget,
@@ -146,8 +167,80 @@ export default function BoardTopicsPage() {
         if (val === "edit") setShowEdit(true);
         else if (val === "invite") setShowInvite(true);
         else if (val === "copy") {
-          await navigator.clipboard.writeText(window.location.href).catch(() => {});
+          await navigator.clipboard
+            .writeText(window.location.href)
+            .catch(() => {});
           toast.success("Board link copied");
+        }
+      },
+    });
+  }
+
+  function handleTopicCardMenu(
+    e: React.MouseEvent<HTMLButtonElement>,
+    topic: TopicItem
+  ) {
+    e.stopPropagation();
+    const options: Array<{ id: string; label: string; value: string }> = [];
+    if (canEdit) {
+      options.push({ id: "edit", label: "Edit topic", value: "edit" });
+    }
+    if (canManage) {
+      options.push({
+        id: "github",
+        label: topic.githubLink
+          ? `GitHub (${topic.githubLink.repoName})`
+          : "Connect GitHub Repo",
+        value: "github",
+      });
+    }
+    options.push({ id: "copy", label: "Copy topic link", value: "copy" });
+    if (canManage) {
+      options.push({ id: "delete", label: "Delete topic", value: "delete" });
+    }
+
+    openSelect({
+      trigger: e.currentTarget,
+      options,
+      onSelect: async (val) => {
+        if (val === "edit") {
+          setEditingTopic(topic);
+        } else if (val === "github") {
+          setGithubTopic(topic);
+        } else if (val === "copy") {
+          try {
+            await navigator.clipboard.writeText(
+              `${window.location.origin}/kanban/${boardId}/${topic.id}`
+            );
+            toast.success("Topic link copied");
+          } catch {
+            toast.error("Could not copy link");
+          }
+        } else if (val === "delete") {
+          openDeleteModal(
+            "Delete Topic",
+            `Permanently delete topic <strong>${topic.name}</strong> and all its columns &amp; tasks?`,
+            async () => {
+              const res = await fetch(`/api/kanban/${boardId}/${topic.id}`, {
+                method: "DELETE",
+                credentials: "include",
+              });
+              if (res.ok) {
+                toast.success(`Deleted "${topic.name}"`);
+                setBoard((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        topic: prev.topic.filter((t) => t.id !== topic.id),
+                      }
+                    : prev
+                );
+              } else {
+                const d = await res.json().catch(() => ({}));
+                toast.error(d.message || "Could not delete topic.");
+              }
+            }
+          );
         }
       },
     });
@@ -184,7 +277,7 @@ export default function BoardTopicsPage() {
             {board && (
               <button
                 type="button"
-                onClick={handleMenu}
+                onClick={handleBoardMenu}
                 aria-label="Board options"
                 className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] border border-slate-400/35 bg-white text-[#1c252e] hover:bg-[#f4f6f8]"
               >
@@ -199,7 +292,10 @@ export default function BoardTopicsPage() {
         {loading ? (
           <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((n) => (
-              <div key={n} className="h-44 animate-pulse rounded-[18px] bg-[#f4f6f8]" />
+              <div
+                key={n}
+                className="h-44 animate-pulse rounded-[18px] bg-[#f4f6f8]"
+              />
             ))}
           </div>
         ) : statusError === 401 ? (
@@ -227,7 +323,8 @@ export default function BoardTopicsPage() {
               Invite Required
             </h2>
             <p className="text-xs text-[#637381]">
-              You need an invite from the board owner to view this private board.
+              You need an invite from the board owner to view this private
+              board.
             </p>
             <Link
               href="/"
@@ -256,7 +353,8 @@ export default function BoardTopicsPage() {
                 {board.title}
               </h1>
               <p className="mt-1.5 text-sm text-[#637381]">
-                {board.description || "Select a topic to open its Kanban board."}
+                {board.description ||
+                  "Select a topic to open its Kanban board."}
               </p>
             </div>
 
@@ -290,12 +388,39 @@ export default function BoardTopicsPage() {
                       key={t.id}
                       className="flex flex-col gap-2.5 rounded-[18px] border border-slate-400/25 bg-white p-4.5 shadow-[0_10px_24px_-16px_rgba(28,37,46,0.2)] transition hover:-translate-y-0.5 hover:border-[#00a76f]/55"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00a76f]/12 px-2 py-1 text-[0.72rem] font-bold capitalize text-[#007867]">
-                          <Layers className="h-3 w-3" />
-                          {t.status}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[0.72rem] font-bold capitalize ${
+                              t.status === "closed"
+                                ? "bg-slate-400/15 text-[#637381]"
+                                : "bg-[#00a76f]/12 text-[#007867]"
+                            }`}
+                          >
+                            <Layers className="h-3 w-3" />
+                            {t.status}
+                          </span>
+                          {t.githubLink && (
+                            <span className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-lg bg-[#1c252e]/8 px-2 py-1 font-mono text-[0.68rem] font-bold text-[#1c252e]">
+                              <GitBranch className="h-3 w-3 shrink-0 text-[#00a76f]" />
+                              <span className="truncate">
+                                {t.githubLink.repoName}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => handleTopicCardMenu(e, t)}
+                          aria-label="Topic options"
+                          title="Topic options"
+                          className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#637381] transition hover:bg-[#f4f6f8] hover:text-[#1c252e]"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
                       </div>
+
                       <h3 className="mt-1 font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
                         {t.name}
                       </h3>
@@ -323,13 +448,17 @@ export default function BoardTopicsPage() {
         )}
       </main>
 
+      {/* Clean Create Topic Modal (no GitHub URL demand) */}
       {showCreate && canEdit && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
-          onClick={() => setShowCreate(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowCreate(false);
+          }}
         >
           <div
             className="w-full max-w-md rounded-[20px] bg-white p-5.5 shadow-2xl"
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -346,19 +475,10 @@ export default function BoardTopicsPage() {
             </div>
             <form onSubmit={handleCreateTopic} className="flex flex-col gap-3.5">
               <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                GitHub Repo Link (Optional)
+                Topic Name *
                 <input
-                  value={topicGithubUrl}
-                  onChange={(e) => setTopicGithubUrl(e.target.value)}
-                  placeholder="https://github.com/owner/repo or owner/repo"
-                  className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-xs font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                Topic Name {topicGithubUrl.trim() ? "(auto-filled if blank)" : "*"}
-                <input
-                  required={!topicGithubUrl.trim()}
-                  minLength={topicGithubUrl.trim() ? undefined : 2}
+                  required
+                  minLength={2}
                   value={topicName}
                   onChange={(e) => setTopicName(e.target.value)}
                   placeholder="e.g. Sprint 14"
@@ -416,6 +536,64 @@ export default function BoardTopicsPage() {
             onClose={() => setShowInvite(false)}
           />
         </>
+      )}
+
+      {board && editingTopic && (
+        <EditTopicDetailsModal
+          open={Boolean(editingTopic)}
+          boardId={board.id}
+          topicId={editingTopic.id}
+          initialName={editingTopic.name}
+          initialDescription={editingTopic.description || ""}
+          initialStatus={editingTopic.status === "closed" ? "closed" : "open"}
+          onClose={() => setEditingTopic(null)}
+          onSaved={(updated) => {
+            setBoard((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    topic: prev.topic.map((item) =>
+                      item.id === editingTopic.id
+                        ? { ...item, ...updated }
+                        : item
+                    ),
+                  }
+                : prev
+            );
+          }}
+        />
+      )}
+
+      {board && githubTopic && (
+        <GitHubIntegrationModal
+          open={Boolean(githubTopic)}
+          boardId={board.id}
+          topicId={githubTopic.id}
+          columns={
+            (githubTopic.columns || []).map((c) => ({
+              id: c.id,
+              title: c.title,
+              position: c.position,
+              tasks: [],
+            })) as unknown as IKanbanColumn[]
+          }
+          currentLink={githubTopic.githubLink || null}
+          onClose={() => setGithubTopic(null)}
+          onSynced={(nextLink) => {
+            setBoard((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    topic: prev.topic.map((item) =>
+                      item.id === githubTopic.id
+                        ? { ...item, githubLink: nextLink }
+                        : item
+                    ),
+                  }
+                : prev
+            );
+          }}
+        />
       )}
     </div>
   );

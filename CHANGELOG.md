@@ -5,6 +5,19 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-09
+
+### Added
+- **Board-Only Custom GitHub Repository Dropdown**: Creating a Direct Kanban Board on `/` now provides a searchable, outside-click-closing **GitHub Repository** custom dropdown (`None — Blank Kanban Board` by default, authorized GitHub App repos, or `Paste custom GitHub URL...`). Creating a Multi-Topic Workspace (`type: "topic"`) or creating a new Topic inside `/kanban/[boardId]` no longer asks for a GitHub URL.
+- **Topic Edit, Delete & GitHub Linking Options**: Added `PATCH` and `DELETE /api/kanban/[id]/[topicId]`, `EditTopicDetailsModal`, and a `⋮` menu on every Topic card in `/kanban/[boardId]` (plus **Edit topic details** inside the board header `⋮` menu) to edit topic name, description, Open/Closed status, connect a GitHub repo, or delete a topic.
+- **GitHub & Task Assignees Automatically Get Board Access**: Added `User.githubUsername` (synced from SSE Accounts SSO claims / public profile socials), auto-promoted GitHub issue assignees and Kanban task assignees to `BoardMember` editors, and updated `resolveBoardAccess`, `canEdit*`, and `GET /api/kanban` so assigned collaborators automatically have view/edit access and see the board on their `/` dashboard.
+- **Custom Dropdown Everywhere**: Added reusable outside-click-closing `CustomDropdown` (`src/components/others/custom-dropdown.tsx`) replacing native `<select>` elements across Create Board, Task Milestones, Edit Topic, and GitHub Column Mapping, and replaced remaining native `confirm()` prompts with the custom delete confirmation modal.
+
+### Fixed
+- **Instant 3-Dots Popover Menus (Fixed 5–6s Delay & Missing Styles)**: Decoupled `GlobalSelectProvider` and `DeleteModalProvider` state into lightweight subscriber portals (`createPortal`) so opening any `⋮` menu or modal never re-renders the entire React tree, rewrote `MuiSelect`, `DeleteModel`, and `KanbanColumnMenu` in self-contained Tailwind CSS so they render properly on `/`, `/kanban/[boardId]`, and board views, and parallelized `GET /api/github/repos` with a 60-second client cache.
+- **Adding/Removing Labels No Longer Closes the Task Drawer**: Replaced the fragile `window` click-away listener in `KanbanEdit` with a direct backdrop `onMouseDown` handler and guarded `Escape` inside text inputs and nested dialogs so clicking GitHub label chips, `×` remove buttons, or delete subtask buttons never closes the drawer.
+- **React Rules of Hooks & UI Polish Fixes**: Fixed early-return hook order violations in `src/components/kanban/column/add.tsx` and `src/components/kanban/edit/comments.tsx`, fixed 100-second toast duration (`100000ms` → `3500ms`) in `Sonner.tsx`, fixed `window.screenX/Y` → `scrollX/Y` in `useWindowScroll.ts`, and removed debug `console.log` noise from `default-modal.tsx`.
+
 ## [2.5.1] - 2026-12-09
 
 ### Fixed

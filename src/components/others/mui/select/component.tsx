@@ -1,4 +1,9 @@
-import { SelectProps } from "./types";
+"use client";
+
+import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { Check } from "lucide-react";
+import type { SelectProps } from "./types";
 
 export default function MuiSelect({
   menuRef,
@@ -9,68 +14,79 @@ export default function MuiSelect({
   handleOptionClick,
   closeSelect,
 }: SelectProps) {
-  return (
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeSelect();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, closeSelect]);
+
+  if (!isOpen || typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       ref={menuRef}
       role="presentation"
-      aria-hidden={!isOpen}
-      className="MuiPopover-root MuiModal-root css-1po7wmv"
+      className="sse-global-popover fixed inset-0 z-[1500]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          e.stopPropagation();
+          closeSelect();
+        }
+      }}
     >
       <div
-        aria-hidden={isOpen}
-        onClick={closeSelect}
-        className="MuiBackdrop-root MuiBackdrop-invisible MuiModal-backdrop css-1k1j86a"
-        style={{
-          opacity: "1",
-          transition: "opacity 225ms cubic-bezier(0.4, 0, 0.2, 1)",
-        }}
-      ></div>
-      <div tabIndex={0} data-testid="sentinelStart"></div>
-      <div
-        className="MuiPaper-root MuiPaper-elevation MuiPaper-rounded MuiPaper-elevation8 MuiPopover-paper css-1ugqazt"
+        role="menu"
         tabIndex={-1}
+        onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        style={
-          {
-            "--Paper-shadow": "var(--shadows-8)",
-            "--Paper-overlay": "var(--overlays-8)",
-            opacity: 1,
-            transform: "none",
-            transition:
-              "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 160ms cubic-bezier(0.4, 0, 0.2, 1)",
-            top: `${position.top}px`,
-            left: `${position.left}px`,
-            minWidth: "160px",
-            transformOrigin: position.transformOrigin,
-          } as React.CSSProperties
-        }
+        style={{
+          top: `${position.top}px`,
+          left: `${position.left}px`,
+          transformOrigin: position.transformOrigin,
+        }}
+        className="fixed min-w-[188px] max-w-[260px] overflow-hidden rounded-xl border border-slate-400/25 bg-white p-1.5 text-[#1c252e] shadow-[0_16px_40px_-10px_rgba(28,37,46,0.28)]"
       >
-        <ul
-          className="MuiList-root MuiList-padding css-1wduhak"
-          role="menu"
-          tabIndex={-1}
-        >
+        <ul className="m-0 list-none space-y-0.5 p-0">
           {options.map((opt) => {
-            const isSelected = selectedValue === opt.id;
+            const isSelected =
+              selectedValue !== null &&
+              selectedValue !== undefined &&
+              selectedValue === opt.id;
+            const isDanger =
+              String(opt.id).toLowerCase().includes("delete") ||
+              opt.label.toLowerCase().startsWith("delete");
 
             return (
-              <li
-                key={opt.id}
-                className={`MuiButtonBase-root MuiMenuItem-root MuiMenuItem-gutters ${
-                  isSelected ? "Mui-selected" : ""
-                } css-pt06ri`}
-                tabIndex={isSelected ? 0 : -1}
-                role="menuitem"
-                onClick={() => handleOptionClick(opt.id)}
-              >
-                {opt.label}
-                <span className="MuiTouchRipple-root css-4mb1j7"></span>
+              <li key={opt.id}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleOptionClick(opt.id)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[0.82rem] font-semibold transition ${
+                    isDanger
+                      ? "text-[#b71d18] hover:bg-[#ff5630]/10"
+                      : isSelected
+                        ? "bg-[#00a76f]/12 text-[#007867]"
+                        : "text-[#1c252e] hover:bg-[#f4f6f8]"
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {isSelected && (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#00a76f]" />
+                  )}
+                </button>
               </li>
             );
           })}
         </ul>
       </div>
-      <div tabIndex={0} data-testid="sentinelEnd"></div>
-    </div>
+    </div>,
+    document.body
   );
 }

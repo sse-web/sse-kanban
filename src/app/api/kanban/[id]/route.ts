@@ -46,9 +46,31 @@ export async function GET(
         topic: {
           orderBy: { createdAt: "desc" },
           include: {
+            githubLink: {
+              select: {
+                id: true,
+                installationId: true,
+                repoOwner: true,
+                repoName: true,
+                repoFullName: true,
+                openColumnId: true,
+                doneColumnId: true,
+                autoSync: true,
+                includeClosed: true,
+                twoWaySync: true,
+                lastSyncedAt: true,
+                lastSyncCount: true,
+              },
+            },
             _count: { select: { columns: true } },
             columns: {
-              select: { _count: { select: { tasks: true } } },
+              orderBy: { position: "asc" },
+              select: {
+                id: true,
+                title: true,
+                position: true,
+                _count: { select: { tasks: true } },
+              },
             },
           },
         },

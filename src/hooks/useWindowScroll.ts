@@ -83,7 +83,7 @@ export function useWindowScroll(): WindowScrollReturns {
 
   React.useLayoutEffect(() => {
     const handleScroll = () => {
-      setState({ x: window.screenX, y: window.screenY });
+      setState({ x: window.scrollX, y: window.scrollY });
     };
 
     handleScroll();

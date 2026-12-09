@@ -5,10 +5,9 @@ import Lightbox from "@/components/others/lightbox";
 
 export default function KanbanEditComments() {
   const { currentTask } = useSelector((state) => state.kanban);
-  if (!currentTask) return;
-  if (!currentTask.comments) return;
-
   const [selectedImage, setSelectedImage] = useState<number>(-1);
+
+  if (!currentTask || !currentTask.comments) return null;
 
   const imagesLightBox = currentTask.comments
     .filter((comment) => comment.messageType === "image")

@@ -26,8 +26,11 @@ export async function POST(req: NextRequest) {
       ? body.visibility
       : "public";
 
+  // Only link a GitHub repository at creation time when creating a Direct Kanban Board
   const rawGithubUrl =
-    typeof body?.githubRepoUrl === "string" ? body.githubRepoUrl.trim() : "";
+    type === "board" && typeof body?.githubRepoUrl === "string"
+      ? body.githubRepoUrl.trim()
+      : "";
   const preferredInstallationId =
     typeof body?.githubInstallationId === "string" &&
     body.githubInstallationId.trim()
@@ -122,7 +125,7 @@ export async function POST(req: NextRequest) {
   } | null = null;
 
   // Create default topic for direct boards OR whenever a GitHub link is supplied at creation
-  if (type === "board" || resolvedGh) {
+  if (type === "board") {
     const topic = await db.topic.create({
       data: {
         name: resolvedGh ? resolvedGh.repoName : "Main Board",

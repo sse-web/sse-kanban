@@ -13,8 +13,6 @@ export default function KanbanColumnAdd({
   const [value, setValue] = useState("");
   const dispatch = useDispatch();
   const { currentTopic } = useSelector((state) => state.kanban);
-  if (!currentTopic) return;
-
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -64,10 +62,13 @@ export default function KanbanColumnAdd({
         return;
       }
 
+      if (!currentTopic) return;
       dispatch(createColumn(currentTopic.id, title));
       cancel();
     }
   };
+
+  if (!currentTopic) return null;
 
   return (
     <li className="MuiBox-root css-uf62wf">

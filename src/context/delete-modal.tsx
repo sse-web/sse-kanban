@@ -1,7 +1,14 @@
 "use client";
 
 import DeleteModel from "@/components/kanban/others/delete-model";
-import React, { PropsWithChildren } from "react";
+import React, {
+  PropsWithChildren,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 interface DeleteModalState {
   open: boolean;
@@ -14,41 +21,68 @@ interface DeleteModalContextType {
   openModal: (title: string, content: string, onConfirm: () => void) => void;
 }
 
+type Listener = (state: DeleteModalState | null) => void;
+
+function DeleteModalOverlay({
+  subscribe,
+  closeModal,
+}: {
+  subscribe: (fn: Listener) => () => void;
+  closeModal: () => void;
+}) {
+  const [modal, setModal] = useState<DeleteModalState | null>(null);
+
+  useEffect(() => subscribe(setModal), [subscribe]);
+
+  if (!modal || !modal.open) return null;
+
+  return (
+    <DeleteModel
+      title={modal.title}
+      content={modal.content}
+      onConfirm={() => {
+        const cb = modal.onConfirm;
+        closeModal();
+        cb();
+      }}
+      onClose={closeModal}
+    />
+  );
+}
+
 const DeleteModalContext = React.createContext<DeleteModalContextType | null>(
   null
 );
 
 export function DeleteModalProvider({ children }: PropsWithChildren) {
-  const [modal, setModal] = React.useState<DeleteModalState | null>(null);
+  const listenersRef = useRef<Set<Listener>>(new Set());
 
-  const openModal = (title: string, content: string, onConfirm: () => void) => {
-    setModal({
-      open: true,
-      title,
-      content,
-      onConfirm,
-    });
-  };
+  const notify = useCallback((next: DeleteModalState | null) => {
+    listenersRef.current.forEach((fn) => fn(next));
+  }, []);
 
-  const onClick = () => {
-    modal?.onConfirm();
-    closeModal();
-  };
+  const subscribe = useCallback((fn: Listener) => {
+    listenersRef.current.add(fn);
+    return () => {
+      listenersRef.current.delete(fn);
+    };
+  }, []);
 
-  const closeModal = () => setModal(null);
+  const closeModal = useCallback(() => notify(null), [notify]);
+
+  const openModal = useCallback(
+    (title: string, content: string, onConfirm: () => void) => {
+      notify({ open: true, title, content, onConfirm });
+    },
+    [notify]
+  );
+
+  const value = useMemo(() => ({ openModal }), [openModal]);
 
   return (
-    <DeleteModalContext.Provider value={{ openModal }}>
+    <DeleteModalContext.Provider value={value}>
       {children}
-
-      {modal && modal.open && (
-        <DeleteModel
-          title={modal.title}
-          content={modal.content}
-          onConfirm={onClick}
-          onClose={closeModal}
-        />
-      )}
+      <DeleteModalOverlay subscribe={subscribe} closeModal={closeModal} />
     </DeleteModalContext.Provider>
   );
 }

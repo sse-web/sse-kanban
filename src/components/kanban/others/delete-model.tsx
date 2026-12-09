@@ -1,4 +1,8 @@
-import React from "react";
+"use client";
+
+import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { AlertTriangle, X } from "lucide-react";
 
 interface DeleteModelProps {
   title: string;
@@ -13,76 +17,78 @@ export default function DeleteModel({
   onConfirm,
   onClose,
 }: DeleteModelProps) {
-  return (
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       role="presentation"
-      className="MuiDialog-root MuiModal-root css-1cwa94d"
+      className="MuiDialog-root fixed inset-0 z-[1550] flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          e.stopPropagation();
+          onClose?.();
+        }
+      }}
     >
       <div
-        aria-hidden="true"
-        className="MuiBackdrop-root MuiModal-backdrop css-1wrnn7n"
-        style={{
-          opacity: "1",
-          transition: "opacity 225ms cubic-bezier(0.4, 0, 0.2, 1)",
-        }}
-      ></div>
-      <div tabIndex={0} data-testid="sentinelStart"></div>
-      <div
-        className="MuiDialog-container MuiDialog-scrollPaper css-fh1hs4"
-        role="presentation"
-        tabIndex={-1}
-        style={{
-          opacity: "1",
-          transition: "opacity 225ms cubic-bezier(0.4, 0, 0.2, 1)",
-        }}
+        role="dialog"
+        aria-modal="true"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-[20px] bg-white p-5.5 text-[#1c252e] shadow-2xl"
       >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ff5630]/12 text-[#ff5630]">
+              <AlertTriangle className="h-4.5 w-4.5" />
+            </span>
+            <h2 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+              {title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] bg-[#f4f6f8] text-[#637381] hover:text-[#1c252e]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
         <div
-          className="MuiPaper-root MuiPaper-elevation MuiPaper-rounded MuiPaper-elevation24 MuiDialog-paper MuiDialog-paperScrollPaper MuiDialog-paperWidthXs MuiDialog-paperFullWidth css-9jusjt"
-          role="dialog"
-          aria-labelledby="_r_in_"
-          aria-modal="true"
-          style={
-            {
-              "--Paper-shadow": "var(--shadows-24)",
-              "--Paper-overlay": "var(--overlays-24)",
-            } as React.CSSProperties
-          }
-        >
-          <h2
-            className="MuiTypography-root MuiTypography-h6 MuiDialogTitle-root css-11dzzv9"
-            id="_r_in_"
+          className="mb-5 text-sm leading-relaxed text-[#637381]"
+          dangerouslySetInnerHTML={{ __html: content }}
+        />
+
+        <div className="flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-4 py-2 text-xs font-bold text-[#1c252e] hover:bg-[#f4f6f8]"
           >
-            {/* Delete */}
-            {title}
-          </h2>
-          <div
-            className="MuiDialogContent-root css-53tzms"
-            dangerouslySetInnerHTML={{ __html: content }}
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="cursor-pointer rounded-[10px] bg-[#ff5630] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#b71d18]"
           >
-            {/* Are you sure want to delete
-            <strong> Design New Marketing Campaign </strong>? */}
-          </div>
-          <div className="MuiDialogActions-root css-128suac">
-            <button
-              className="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedError MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorError MuiButton-disableElevation MuiButton-root MuiButton-contained MuiButton-containedError MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorError MuiButton-disableElevation css-1bjsq0m"
-              tabIndex={0}
-              type="button"
-              onClick={onConfirm}
-            >
-              Delete
-            </button>
-            <button
-              className="MuiButtonBase-root MuiButton-root MuiButton-outlined MuiButton-outlinedInherit MuiButton-sizeMedium MuiButton-outlinedSizeMedium MuiButton-colorInherit MuiButton-disableElevation MuiButton-root MuiButton-outlined MuiButton-outlinedInherit MuiButton-sizeMedium MuiButton-outlinedSizeMedium MuiButton-colorInherit MuiButton-disableElevation css-9o6pgk"
-              tabIndex={0}
-              type="button"
-              onClick={onClose}
-            >
-              Cancel
-            </button>
-          </div>
+            Delete
+          </button>
         </div>
       </div>
-      <div tabIndex={0} data-testid="sentinelEnd"></div>
-    </div>
+    </div>,
+    document.body
   );
 }

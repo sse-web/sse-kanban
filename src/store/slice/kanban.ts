@@ -120,6 +120,23 @@ const slice = createSlice({
       }
     },
 
+    updateTopicMetaSuccess(
+      state,
+      action: PayloadAction<{
+        name?: string;
+        description?: string | null;
+        status?: "open" | "closed";
+      }>
+    ) {
+      if (state.currentTopic) {
+        if (action.payload.name !== undefined) state.currentTopic.name = action.payload.name;
+        if (action.payload.description !== undefined)
+          state.currentTopic.description = action.payload.description;
+        if (action.payload.status !== undefined)
+          state.currentTopic.status = action.payload.status;
+      }
+    },
+
     getBoardSuccess(
       state,
       action: PayloadAction<{

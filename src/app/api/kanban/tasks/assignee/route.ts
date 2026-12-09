@@ -1,6 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canEditTask } from "@/lib/board-access";
+import { canEditTask, ensureBoardMemberByUserId, resolveBoardIdFromTask } from "@/lib/board-access";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -33,6 +33,10 @@ export async function POST(req: NextRequest) {
   } else {
     await db.taskAssignee.create({ data: { taskId, userId } });
     assigned = true;
+    const bId = await resolveBoardIdFromTask(taskId);
+    if (bId) {
+      await ensureBoardMemberByUserId(bId, userId, session.user.id);
+    }
   }
 
   const task = await db.task.findUnique({

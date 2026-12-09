@@ -25,9 +25,11 @@ export interface SsePublicProfile {
   image: string | null;
   role: string;
   verified: boolean;
+  githubUsername: string | null;
 }
 
 interface BoardPermissionProjection {
+  id: string;
   userId: string;
   members: Array<{
     userId: string | null;
@@ -38,6 +40,7 @@ interface BoardPermissionProjection {
 }
 
 const BOARD_PERMISSION_SELECT = {
+  id: true,
   userId: true,
   members: {
     select: {
@@ -54,35 +57,234 @@ export function normalizeUsername(raw?: string | null): string {
   return raw.trim().replace(/^@+/, "").toLowerCase();
 }
 
-function evaluateCanEdit(
-  board: BoardPermissionProjection | null | undefined,
+export function getUserIdentifiers(user: SseUser | null): {
+  userId: string | null;
+  email: string;
+  handles: string[];
+} {
+  if (!user?.id) return { userId: null, email: "", handles: [] };
+  const handleSet = new Set<string>();
+  const u1 = normalizeUsername(user.username);
+  const u2 = normalizeUsername(user.githubUsername);
+  if (u1) handleSet.add(u1);
+  if (u2) handleSet.add(u2);
+  return {
+    userId: user.id,
+    email: (user.email || "").trim().toLowerCase(),
+    handles: Array.from(handleSet),
+  };
+}
+
+function matchBoardMember(
+  members: BoardPermissionProjection["members"],
   user: SseUser | null
-): boolean {
-  if (!board || !user?.id) return false;
-  if (board.userId === user.id) return true;
-
-  const userUsername = normalizeUsername(user.username);
-  const userEmail = (user.email || "").trim().toLowerCase();
-
-  return board.members.some((m) => {
-    if (m.role === "viewer") return false;
-    if (m.userId && m.userId === user.id) return true;
+) {
+  if (!user?.id) return undefined;
+  const { userId, email, handles } = getUserIdentifiers(user);
+  return members.find((m) => {
+    if (m.userId && m.userId === userId) return true;
     if (
-      userUsername &&
       m.invitedUsername &&
-      normalizeUsername(m.invitedUsername) === userUsername
+      handles.includes(normalizeUsername(m.invitedUsername))
     ) {
       return true;
     }
-    if (
-      userEmail &&
-      m.invitedEmail &&
-      m.invitedEmail.trim().toLowerCase() === userEmail
-    ) {
+    if (m.invitedEmail && email && m.invitedEmail.trim().toLowerCase() === email) {
       return true;
     }
     return false;
   });
+}
+
+async function isAssignedOnBoardTasks(
+  boardId: string,
+  user: SseUser | null
+): Promise<boolean> {
+  if (!boardId || !user?.id) return false;
+  const { userId, handles } = getUserIdentifiers(user);
+
+  const topics = await db.topic.findMany({
+    where: { boardId },
+    select: { columns: { select: { id: true } } },
+  });
+  const columnIds = topics.flatMap((t) => t.columns.map((c) => c.id));
+  if (columnIds.length === 0) return false;
+
+  // Check if user is a TaskAssignee on any task in this board
+  const assignedTask = await db.task.findFirst({
+    where: {
+      columnId: { in: columnIds },
+      assignee: { some: { userId: userId! } },
+    },
+    select: { id: true },
+  });
+  if (assignedTask) return true;
+
+  // Check if user's SSE username or GitHub username is in task.githubAssignees (case-insensitive)
+  if (handles.length > 0) {
+    const tasksWithGh = await db.task.findMany({
+      where: {
+        columnId: { in: columnIds },
+        githubAssignees: { isEmpty: false },
+      },
+      select: { githubAssignees: true },
+    });
+    for (const t of tasksWithGh) {
+      if (
+        (t.githubAssignees || []).some((login) =>
+          handles.includes(normalizeUsername(login))
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Automatically ensures a user (assigned as a TaskAssignee) is also a BoardMember (editor).
+ */
+export async function ensureBoardMemberByUserId(
+  boardId: string,
+  userId: string,
+  invitedById: string
+): Promise<void> {
+  if (!boardId || !userId) return;
+  try {
+    const board = await db.board.findUnique({
+      where: { id: boardId },
+      select: { userId: true },
+    });
+    if (!board || board.userId === userId) return;
+
+    const existing = await db.boardMember.findFirst({
+      where: { boardId, userId },
+      select: { id: true },
+    });
+    if (existing) return;
+
+    const u = await db.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true, email: true, username: true, image: true },
+    });
+    if (!u) return;
+
+    await db.boardMember.create({
+      data: {
+        boardId,
+        userId: u.id,
+        invitedUsername: normalizeUsername(u.username) || null,
+        invitedEmail: u.email.toLowerCase(),
+        displayName: u.name,
+        avatarUrl: u.image,
+        role: "editor",
+        invitedById,
+      },
+    });
+  } catch (err) {
+    console.error("ensureBoardMemberByUserId error:", err);
+  }
+}
+
+/**
+ * Automatically ensures GitHub issue assignees are added as BoardMembers (editors)
+ * so they immediately get view/edit access and see the board on their dashboard.
+ */
+export async function ensureBoardMemberByGitHubLogins(
+  boardId: string,
+  logins: string[],
+  invitedById: string
+): Promise<void> {
+  if (!boardId || !Array.isArray(logins) || logins.length === 0) return;
+  const normalizedLogins = Array.from(
+    new Set(logins.map((l) => normalizeUsername(l)).filter(Boolean))
+  );
+  if (normalizedLogins.length === 0) return;
+
+  try {
+    const [board, existingMembers] = await Promise.all([
+      db.board.findUnique({
+        where: { id: boardId },
+        select: {
+          userId: true,
+          user: { select: { username: true, githubUsername: true } },
+        },
+      }),
+      db.boardMember.findMany({
+        where: { boardId },
+        select: { userId: true, invitedUsername: true },
+      }),
+    ]);
+    if (!board) return;
+
+    const ownerHandles = new Set(
+      [
+        normalizeUsername(board.user.username),
+        normalizeUsername(board.user.githubUsername),
+      ].filter(Boolean)
+    );
+    const existingMemberUserIds = new Set(
+      existingMembers.map((m) => m.userId).filter((id): id is string => Boolean(id))
+    );
+    const existingMemberHandles = new Set(
+      existingMembers
+        .map((m) => normalizeUsername(m.invitedUsername))
+        .filter(Boolean)
+    );
+
+    for (const login of normalizedLogins) {
+      if (ownerHandles.has(login) || existingMemberHandles.has(login)) continue;
+
+      const localUser = await db.user.findFirst({
+        where: {
+          OR: [
+            { githubUsername: { equals: login, mode: "insensitive" } },
+            { username: { equals: login, mode: "insensitive" } },
+            { displayUsername: { equals: login, mode: "insensitive" } },
+          ],
+        },
+        select: { id: true, name: true, email: true, image: true, username: true },
+      });
+
+      if (localUser) {
+        if (localUser.id === board.userId || existingMemberUserIds.has(localUser.id)) {
+          continue;
+        }
+        existingMemberUserIds.add(localUser.id);
+        existingMemberHandles.add(login);
+        await db.boardMember.create({
+          data: {
+            boardId,
+            userId: localUser.id,
+            invitedUsername: login,
+            invitedEmail: localUser.email.toLowerCase(),
+            displayName: localUser.name,
+            avatarUrl: localUser.image,
+            role: "editor",
+            invitedById,
+          },
+        });
+      } else {
+        existingMemberHandles.add(login);
+        await db.boardMember.create({
+          data: {
+            boardId,
+            userId: null,
+            invitedUsername: login,
+            invitedEmail: null,
+            displayName: `@${login}`,
+            avatarUrl: `https://github.com/${encodeURIComponent(login)}.png?size=96`,
+            role: "editor",
+            invitedById,
+          },
+        });
+      }
+    }
+  } catch (err) {
+    console.error("ensureBoardMemberByGitHubLogins error:", err);
+  }
 }
 
 export async function fetchSsePublicProfile(
@@ -111,6 +313,9 @@ export async function fetchSsePublicProfile(
         image?: string | null;
         role?: string;
         verification?: { isVerified?: boolean };
+        socials?: {
+          github?: { username?: string | null } | null;
+        };
       };
     };
     const p = data?.profile;
@@ -122,6 +327,9 @@ export async function fetchSsePublicProfile(
       image: p.image ? String(p.image) : null,
       role: String(p.role || "member"),
       verified: Boolean(p.verification?.isVerified),
+      githubUsername: p.socials?.github?.username
+        ? String(p.socials.github.username)
+        : null,
     };
   } catch {
     return null;
@@ -158,34 +366,19 @@ export async function resolveBoardAccess(
 
   if (!board) return null;
 
-  const userUsername = normalizeUsername(user?.username);
-  const userEmail = (user?.email || "").trim().toLowerCase();
-
   const isOwner = Boolean(user && board.userId === user.id);
-  const matchedMember = user
-    ? board.members.find((m) => {
-        if (m.userId && m.userId === user.id) return true;
-        if (
-          userUsername &&
-          m.invitedUsername &&
-          normalizeUsername(m.invitedUsername) === userUsername
-        ) {
-          return true;
-        }
-        if (
-          userEmail &&
-          m.invitedEmail &&
-          m.invitedEmail.trim().toLowerCase() === userEmail
-        ) {
-          return true;
-        }
-        return false;
-      })
-    : undefined;
+  const matchedMember = matchBoardMember(board.members, user);
+  const assignedViaTask =
+    !isOwner && !matchedMember && user
+      ? await isAssignedOnBoardTasks(board.id, user)
+      : false;
 
-  const isInvited = Boolean(matchedMember);
+  const isInvited = Boolean(matchedMember) || assignedViaTask;
   const canManage = isOwner;
-  const canEdit = isOwner || (isInvited && matchedMember?.role !== "viewer");
+  const canEdit =
+    isOwner ||
+    assignedViaTask ||
+    (Boolean(matchedMember) && matchedMember?.role !== "viewer");
   const canView =
     board.visibility === "public" ||
     board.visibility === "unlisted" ||
@@ -222,7 +415,15 @@ async function canEditBoardById(
     select: BOARD_PERMISSION_SELECT,
   });
   if (!board) return "not_found";
-  return evaluateCanEdit(board, user) ? "allowed" : "forbidden";
+  if (board.userId === user.id) return "allowed";
+
+  const matched = matchBoardMember(board.members, user);
+  if (matched) {
+    return matched.role === "viewer" ? "forbidden" : "allowed";
+  }
+
+  const assignedViaTask = await isAssignedOnBoardTasks(board.id, user);
+  return assignedViaTask ? "allowed" : "forbidden";
 }
 
 export async function canEditTopic(

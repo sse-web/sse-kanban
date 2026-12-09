@@ -14,6 +14,17 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { IKanbanColumn, IKanbanGitHubLink } from "@/types";
+import { useDeleteModal } from "@/context/delete-modal";
+import { CustomDropdown } from "@/components/others/custom-dropdown";
+
+interface CachedReposPayload {
+  configured: boolean;
+  installations: InstallationOption[];
+  repositories: RepoOption[];
+  fetchedAt: number;
+}
+let cachedRepos: CachedReposPayload | null = null;
+const REPOS_CACHE_TTL_MS = 60_000;
 
 interface RepoOption {
   id: string;
@@ -52,6 +63,7 @@ export function GitHubIntegrationModal({
   onClose: () => void;
   onSynced: (nextLink: IKanbanGitHubLink | null) => void;
 }) {
+  const { openModal: openDeleteModal } = useDeleteModal();
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(true);
   const [installations, setInstallations] = useState<InstallationOption[]>([]);
@@ -69,7 +81,19 @@ export function GitHubIntegrationModal({
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
 
-  const loadRepos = useCallback(async () => {
+  const loadRepos = useCallback(async (bypassCache = false) => {
+    if (
+      !bypassCache &&
+      cachedRepos &&
+      Date.now() - cachedRepos.fetchedAt < REPOS_CACHE_TTL_MS
+    ) {
+      setConfigured(cachedRepos.configured);
+      setInstallations(cachedRepos.installations);
+      setRepos(cachedRepos.repositories);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/github/repos", {
@@ -78,11 +102,20 @@ export function GitHubIntegrationModal({
       });
       if (res.ok) {
         const data = await res.json();
-        setConfigured(data.configured !== false);
-        setInstallations(
-          Array.isArray(data.installations) ? data.installations : []
-        );
-        setRepos(Array.isArray(data.repositories) ? data.repositories : []);
+        const next: CachedReposPayload = {
+          configured: data.configured !== false,
+          installations: Array.isArray(data.installations)
+            ? data.installations
+            : [],
+          repositories: Array.isArray(data.repositories)
+            ? data.repositories
+            : [],
+          fetchedAt: Date.now(),
+        };
+        cachedRepos = next;
+        setConfigured(next.configured);
+        setInstallations(next.installations);
+        setRepos(next.repositories);
       }
     } catch {
       /* ignore */
@@ -216,30 +249,31 @@ export function GitHubIntegrationModal({
     }
   }
 
-  async function handleDisconnect() {
-    if (
-      !confirm(
-        `Disconnect ${currentLink?.repoFullName} from this board? Existing synced cards will stay on the board.`
-      )
-    ) {
-      return;
-    }
-    setDisconnecting(true);
-    try {
-      const res = await fetch(
-        `/api/kanban/${boardId}/github?topicId=${encodeURIComponent(topicId)}`,
-        { method: "DELETE", credentials: "include" }
-      );
-      if (res.ok) {
-        toast.success("GitHub repository disconnected");
-        onSynced(null);
-        onClose();
-      } else {
-        toast.error("Could not disconnect repository.");
+  function handleDisconnect() {
+    openDeleteModal(
+      "Disconnect GitHub Repo",
+      `Disconnect <strong>${currentLink?.repoFullName || "this repository"}</strong>? Existing synced cards will stay on the board.`,
+      async () => {
+        setDisconnecting(true);
+        try {
+          const res = await fetch(
+            `/api/kanban/${boardId}/github?topicId=${encodeURIComponent(
+              topicId
+            )}`,
+            { method: "DELETE", credentials: "include" }
+          );
+          if (res.ok) {
+            toast.success("GitHub repository disconnected");
+            onSynced(null);
+            onClose();
+          } else {
+            toast.error("Could not disconnect repository.");
+          }
+        } finally {
+          setDisconnecting(false);
+        }
       }
-    } finally {
-      setDisconnecting(false);
-    }
+    );
   }
 
   return (
@@ -444,37 +478,33 @@ export function GitHubIntegrationModal({
                   )}
 
                   {/* Column Mapping */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="flex flex-col gap-1 text-xs font-bold text-[#454f5b]">
-                      Open Issues Column
-                      <select
-                        value={openColumnId}
-                        onChange={(e) => setOpenColumnId(e.target.value)}
-                        className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs font-normal text-[#1c252e]"
-                      >
-                        {columns.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  {columns.length > 0 && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1 text-xs font-bold text-[#454f5b]">
+                        <span>Open Issues Column</span>
+                        <CustomDropdown
+                          value={openColumnId}
+                          onChange={setOpenColumnId}
+                          options={columns.map((c) => ({
+                            value: c.id,
+                            label: c.title,
+                          }))}
+                        />
+                      </div>
 
-                    <label className="flex flex-col gap-1 text-xs font-bold text-[#454f5b]">
-                      Closed Issues Column
-                      <select
-                        value={doneColumnId}
-                        onChange={(e) => setDoneColumnId(e.target.value)}
-                        className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs font-normal text-[#1c252e]"
-                      >
-                        {columns.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
+                      <div className="flex flex-col gap-1 text-xs font-bold text-[#454f5b]">
+                        <span>Closed Issues Column</span>
+                        <CustomDropdown
+                          value={doneColumnId}
+                          onChange={setDoneColumnId}
+                          options={columns.map((c) => ({
+                            value: c.id,
+                            label: c.title,
+                          }))}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   {/* Sync Toggles */}
                   <div className="space-y-2 rounded-2xl border border-slate-400/20 bg-[#f9fafb] p-3.5 text-xs">

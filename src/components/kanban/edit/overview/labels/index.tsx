@@ -259,7 +259,11 @@ const LabelsSection = ({
                 key={gl.name}
                 type="button"
                 title={gl.description || `Add "${gl.name}" label`}
-                onClick={() => handleAddPresetLabel(gl.name)}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAddPresetLabel(gl.name);
+                }}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",

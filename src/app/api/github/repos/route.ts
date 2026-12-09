@@ -50,11 +50,11 @@ export async function GET(req: NextRequest) {
     accountLogin: string;
   }> = [];
 
-  for (const inst of targetInstallations) {
-    try {
-      const list = await listInstallationRepositories(inst.installationId);
-      for (const r of list) {
-        repositories.push({
+  const repoLists = await Promise.all(
+    targetInstallations.map(async (inst) => {
+      try {
+        const list = await listInstallationRepositories(inst.installationId);
+        return list.map((r) => ({
           id: String(r.id),
           name: r.name,
           fullName: r.full_name,
@@ -65,14 +65,18 @@ export async function GET(req: NextRequest) {
           openIssuesCount: Number(r.open_issues_count || 0),
           installationId: inst.installationId,
           accountLogin: inst.accountLogin,
-        });
+        }));
+      } catch (err) {
+        console.error(
+          `Could not load repos for installation ${inst.installationId}:`,
+          err
+        );
+        return [];
       }
-    } catch (err) {
-      console.error(
-        `Could not load repos for installation ${inst.installationId}:`,
-        err
-      );
-    }
+    })
+  );
+  for (const list of repoLists) {
+    repositories.push(...list);
   }
 
   return NextResponse.json(

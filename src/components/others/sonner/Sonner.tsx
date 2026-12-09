@@ -19,7 +19,7 @@ export default function Sonner({ children }: PropsWithChildren) {
         icons={icons}
         className="minimal__snackbar__root css-cj49qf"
         toastOptions={{
-          duration: 100000,
+          duration: 3500,
           classNames: {
             closeButton: "minimal__snackbar__close_button",
             icon: "minimal__snackbar__icon",

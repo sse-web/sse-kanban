@@ -47,13 +47,11 @@ export default function DefaultModal({
 
   const handleClickAway = (event: MouseEvent | TouchEvent) => {
     if (!isReadyToClose.current) {
-      console.log(`[Modal ${id}] 🛡️ Ghost click ignored (warming up).`);
       return;
     }
 
     if (!isTopModal(id)) return;
 
-    console.log(`[Modal ${id}] ✅ Closing now.`);
     onClose();
   };
 

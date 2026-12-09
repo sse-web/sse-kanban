@@ -1,6 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canEditTask } from "@/lib/board-access";
+import { canEditTask, ensureBoardMemberByGitHubLogins, resolveBoardIdFromTask } from "@/lib/board-access";
 import { pushTaskChangeToGitHub } from "@/lib/github-app";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import type { Priority, Prisma } from "@prisma/client";
@@ -89,6 +89,17 @@ export async function PATCH(req: NextRequest) {
     omit: TASK_OMIT,
     include: TASK_INCLUDE,
   });
+
+  if (Array.isArray(data.githubAssignees) && data.githubAssignees.length > 0) {
+    const assigneesToEnsure = [...task.githubAssignees];
+    const inviterId = session.user.id;
+    after(async () => {
+      const bId = await resolveBoardIdFromTask(task.id);
+      if (bId) {
+        await ensureBoardMemberByGitHubLogins(bId, assigneesToEnsure, inviterId);
+      }
+    });
+  }
 
   if (task.githubIssueNumber) {
     const ghPayload = {

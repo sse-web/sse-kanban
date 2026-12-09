@@ -18,6 +18,7 @@ model User {
   updatedAt        DateTime       @updatedAt
   username         String?
   displayUsername  String?
+  githubUsername   String?
   twoFactorEnabled Boolean?       @default(false)
   sseRole          String?        @default("member")
   sseVerified      Boolean        @default(false)
@@ -32,6 +33,7 @@ model User {
   githubInstallations GithubInstallation[]
 
   @@unique([email])
+  @@index([githubUsername])
   @@map("user")
 }
 

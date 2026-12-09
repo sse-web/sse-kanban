@@ -14,7 +14,14 @@ export async function GET(req: NextRequest) {
 
   const userId = session.user.id;
   const userEmail = (session.user.email || "").trim().toLowerCase();
-  const userUsername = normalizeUsername(session.user.username);
+  const handles = Array.from(
+    new Set(
+      [
+        normalizeUsername(session.user.username),
+        normalizeUsername(session.user.githubUsername),
+      ].filter(Boolean)
+    )
+  );
 
   const memberMatchOr: Array<{
     userId?: string;
@@ -22,7 +29,26 @@ export async function GET(req: NextRequest) {
     invitedUsername?: string;
   }> = [{ userId }];
   if (userEmail) memberMatchOr.push({ invitedEmail: userEmail });
-  if (userUsername) memberMatchOr.push({ invitedUsername: userUsername });
+  for (const h of handles) {
+    memberMatchOr.push({ invitedUsername: h });
+  }
+
+  // Also include boards where the user is directly assigned to a task or GitHub issue
+  const extraBoardIds = new Set<string>();
+  const assignedTasks = await db.task.findMany({
+    where: {
+      OR: [
+        { assignee: { some: { userId } } },
+        ...(handles.length > 0 ? [{ githubAssignees: { hasSome: handles } }] : []),
+      ],
+    },
+    select: {
+      column: { select: { topic: { select: { boardId: true } } } },
+    },
+  });
+  for (const t of assignedTasks) {
+    if (t.column?.topic?.boardId) extraBoardIds.add(t.column.topic.boardId);
+  }
 
   const boards = await db.board.findMany({
     where: {
@@ -35,6 +61,9 @@ export async function GET(req: NextRequest) {
             },
           },
         },
+        ...(extraBoardIds.size > 0
+          ? [{ id: { in: Array.from(extraBoardIds) } }]
+          : []),
       ],
     },
     include: {

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CustomDropdown } from "@/components/others/custom-dropdown";
 
 export interface BoardMemberRow {
   memberId: string;
@@ -456,6 +457,158 @@ export function InviteBoardMembersModal({
             Done
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function EditTopicDetailsModal({
+  open,
+  boardId,
+  topicId,
+  initialName,
+  initialDescription,
+  initialStatus,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  boardId: string;
+  topicId: string;
+  initialName: string;
+  initialDescription: string;
+  initialStatus: "open" | "closed";
+  onClose: () => void;
+  onSaved: (updated: {
+    name: string;
+    description: string | null;
+    status: "open" | "closed";
+  }) => void;
+}) {
+  const [name, setName] = useState(initialName);
+  const [description, setDescription] = useState(initialDescription);
+  const [status, setStatus] = useState<"open" | "closed">(initialStatus);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setName(initialName);
+      setDescription(initialDescription);
+      setStatus(initialStatus);
+    }
+  }, [open, initialName, initialDescription, initialStatus]);
+
+  if (!open) return null;
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/kanban/${boardId}/${topicId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim(),
+          status,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || "Could not update topic.");
+        return;
+      }
+      toast.success("Topic updated");
+      onSaved({
+        name: name.trim(),
+        description: description.trim() || null,
+        status,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[1400] flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-md rounded-[20px] bg-white p-5.5 text-[#1c252e] shadow-2xl"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+            Edit Topic Details
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] bg-[#f4f6f8] text-[#637381] hover:text-[#1c252e]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="flex flex-col gap-3.5">
+          <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+            Topic Name *
+            <input
+              required
+              minLength={2}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+            Description
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Optional topic notes..."
+              className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+            />
+          </label>
+
+          <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+            <span>Status</span>
+            <CustomDropdown
+              value={status}
+              onChange={(val) => setStatus(val === "closed" ? "closed" : "open")}
+              options={[
+                { value: "open", label: "Open", description: "Active sprint or topic" },
+                { value: "closed", label: "Closed", description: "Completed or archived topic" },
+              ]}
+            />
+          </div>
+
+          <div className="mt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-4 py-2 text-xs font-bold text-[#1c252e] hover:bg-[#f4f6f8]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="cursor-pointer rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#00a76f] disabled:opacity-55"
+            >
+              {saving ? "Saving..." : "Save Topic"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

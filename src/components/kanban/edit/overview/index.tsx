@@ -12,6 +12,7 @@ import DescriptionSection from "./description";
 import AttachmentsSection from "./attachments";
 import DatePicker from "./date";
 import Modal from "@/components/others/modal";
+import { CustomDropdown } from "@/components/others/custom-dropdown";
 
 interface GitHubMetaCacheItem {
   repoFullName: string;
@@ -420,29 +421,26 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
             <div className="MuiBox-root css-70qvj9">
               <span className="css-7wf9v8">Milestone</span>
               {canEdit && (ghMeta?.milestones.length || 0) > 0 ? (
-                <select
-                  value={taskData.githubMilestoneNumber ?? ""}
-                  onChange={(e) => handleMilestoneChange(e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: "6px 10px",
-                    borderRadius: "8px",
-                    border: "1px solid rgba(145, 158, 171, 0.35)",
-                    background: "#ffffff",
-                    color: "#1c252e",
-                    fontSize: "0.8rem",
-                    fontWeight: 600,
-                    outline: "none",
-                  }}
-                >
-                  <option value="">No milestone</option>
-                  {(ghMeta?.milestones || []).map((m) => (
-                    <option key={m.number} value={m.number}>
-                      {m.title}
-                      {m.dueOn ? ` (Due ${fmtDate(new Date(m.dueOn))})` : ""}
-                    </option>
-                  ))}
-                </select>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <CustomDropdown
+                    value={
+                      taskData.githubMilestoneNumber != null
+                        ? String(taskData.githubMilestoneNumber)
+                        : ""
+                    }
+                    onChange={(val) => handleMilestoneChange(val)}
+                    options={[
+                      { value: "", label: "No milestone" },
+                      ...(ghMeta?.milestones || []).map((m) => ({
+                        value: String(m.number),
+                        label: m.title,
+                        badge: m.dueOn
+                          ? `Due ${fmtDate(new Date(m.dueOn))}`
+                          : undefined,
+                      })),
+                    ]}
+                  />
+                </div>
               ) : (
                 <span
                   style={{

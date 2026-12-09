@@ -19,6 +19,7 @@ import { emitKanbanMutation } from "@/lib/socket";
 import { GitHubIntegrationModal } from "@/components/kanban/others/github-modal";
 import {
   EditBoardDetailsModal,
+  EditTopicDetailsModal,
   InviteBoardMembersModal,
 } from "@/components/kanban/others/board-modals";
 
@@ -39,6 +40,7 @@ export default function BoardHeader(props: BoardHeaderProps) {
   const { access, board, currentTopic, githubLink } = useSelector((state) => state.kanban);
 
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showEditTopicModal, setShowEditTopicModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showGitHubModal, setShowGitHubModal] = useState(false);
   const [syncingGh, setSyncingGh] = useState(false);
@@ -112,6 +114,15 @@ export default function BoardHeader(props: BoardHeaderProps) {
         label: "Edit board details",
         value: "edit",
       });
+    }
+    if (canEdit && resolvedTopicId) {
+      options.push({
+        id: "edit-topic",
+        label: "Edit topic details",
+        value: "edit-topic",
+      });
+    }
+    if (canManage) {
       options.push({
         id: "invite",
         label: "Invite & manage people",
@@ -160,6 +171,8 @@ export default function BoardHeader(props: BoardHeaderProps) {
       onSelect: async (action) => {
         if (action === "edit") {
           setShowEditModal(true);
+        } else if (action === "edit-topic") {
+          setShowEditTopicModal(true);
         } else if (action === "invite") {
           setShowInviteModal(true);
         } else if (action === "github") {
@@ -407,6 +420,22 @@ export default function BoardHeader(props: BoardHeaderProps) {
           </button>
         </div>
       </div>
+
+      {resolvedTopicId && currentTopic && (
+        <EditTopicDetailsModal
+          open={showEditTopicModal}
+          boardId={props.boardId}
+          topicId={resolvedTopicId}
+          initialName={currentTopic.name}
+          initialDescription={currentTopic.description || ""}
+          initialStatus={currentTopic.status === "closed" ? "closed" : "open"}
+          onClose={() => setShowEditTopicModal(false)}
+          onSaved={(updated) => {
+            dispatch(kanbanActions.updateTopicMetaSuccess(updated));
+            emitKanbanMutation("board:update", resolvedTopicId);
+          }}
+        />
+      )}
 
       <EditBoardDetailsModal
         open={showEditModal}

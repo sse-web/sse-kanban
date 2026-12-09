@@ -5,6 +5,7 @@ export interface SseUser {
   name: string;
   email: string;
   username: string | null;
+  githubUsername?: string | null;
   image: string | null;
   emailVerified: boolean;
   twoFactorEnabled: boolean;

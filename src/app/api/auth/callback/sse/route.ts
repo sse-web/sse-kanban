@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { fetchSsePublicProfile } from "@/lib/board-access";
 import {
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
@@ -165,64 +166,79 @@ export async function GET(req: NextRequest) {
     const emailVerified = Boolean(claims.email_verified);
     const twoFactorEnabled = Boolean(claims.two_factor_enabled);
 
+    // Resolve GitHub username from OIDC claims or SSE Accounts public profile socials
+    let githubUsername: string | null =
+      typeof claims.github_username === "string" && claims.github_username.trim()
+        ? claims.github_username.trim().toLowerCase()
+        : typeof claims.github === "object" &&
+            claims.github !== null &&
+            typeof (claims.github as { username?: unknown }).username === "string"
+          ? String((claims.github as { username: string }).username)
+              .trim()
+              .toLowerCase()
+          : null;
+
+    if (!githubUsername && username) {
+      const publicProf = await fetchSsePublicProfile(username).catch(() => null);
+      if (publicProf?.githubUsername) {
+        githubUsername = publicProf.githubUsername.toLowerCase();
+      }
+    }
+
     const existingById = await db.user.findUnique({ where: { id: sub } });
     let userId = sub;
 
+    const userSyncData = {
+      name,
+      image,
+      username,
+      displayUsername: username,
+      ...(githubUsername ? { githubUsername } : {}),
+      emailVerified,
+      twoFactorEnabled,
+      sseRole,
+      sseVerified: verified,
+    };
+
     if (existingById) {
+      if (!githubUsername && existingById.githubUsername) {
+        githubUsername = existingById.githubUsername;
+      }
       await db.user.update({
         where: { id: sub },
-        data: {
-          name,
-          image,
-          username,
-          displayUsername: username,
-          emailVerified,
-          twoFactorEnabled,
-          sseRole,
-          sseVerified: verified,
-        },
+        data: userSyncData,
       });
     } else {
       const existingByEmail = await db.user.findUnique({ where: { email } });
       if (existingByEmail) {
         userId = existingByEmail.id;
+        if (!githubUsername && existingByEmail.githubUsername) {
+          githubUsername = existingByEmail.githubUsername;
+        }
         await db.user.update({
           where: { id: existingByEmail.id },
-          data: {
-            name,
-            image,
-            username,
-            displayUsername: username,
-            emailVerified,
-            twoFactorEnabled,
-            sseRole,
-            sseVerified: verified,
-          },
+          data: userSyncData,
         });
       } else {
         await db.user.create({
           data: {
             id: sub,
-            name,
             email,
-            image,
-            username,
-            displayUsername: username,
-            emailVerified,
-            twoFactorEnabled,
-            sseRole,
-            sseVerified: verified,
+            ...userSyncData,
           },
         });
       }
     }
 
-    // Automatically link any pending board invitations for this user's SSE username or email
+    // Automatically link any pending board invitations (including GitHub assignee auto-invites)
     const inviteMatchOr: Array<{ invitedUsername?: string; invitedEmail?: string }> = [
       { invitedEmail: email.toLowerCase() },
     ];
     if (username) {
       inviteMatchOr.push({ invitedUsername: username.toLowerCase() });
+    }
+    if (githubUsername && githubUsername !== username?.toLowerCase()) {
+      inviteMatchOr.push({ invitedUsername: githubUsername.toLowerCase() });
     }
     await db.boardMember
       .updateMany({
@@ -234,7 +250,6 @@ export async function GET(req: NextRequest) {
           userId,
           displayName: name,
           avatarUrl: image,
-          ...(username ? { invitedUsername: username.toLowerCase() } : {}),
           invitedEmail: email.toLowerCase(),
         },
       })
@@ -245,6 +260,7 @@ export async function GET(req: NextRequest) {
       name,
       email,
       username,
+      githubUsername,
       image,
       emailVerified,
       twoFactorEnabled,

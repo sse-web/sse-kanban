@@ -28,6 +28,8 @@ import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
 import { getSocketUrl } from "@/lib/socket";
 import { useGlobalSelect } from "@/components/others/mui/select";
+import { useDeleteModal } from "@/context/delete-modal";
+import { CustomDropdown } from "@/components/others/custom-dropdown";
 import {
   EditBoardDetailsModal,
   InviteBoardMembersModal,
@@ -54,6 +56,7 @@ interface BoardSummary {
 export default function HomePage() {
   const router = useRouter();
   const { openSelect } = useGlobalSelect();
+  const { openModal: openDeleteModal } = useDeleteModal();
   const { user, isLoading, signIn, signOut } = getUserSession();
 
   const [boards, setBoards] = useState<BoardSummary[]>([]);
@@ -72,6 +75,7 @@ export default function HomePage() {
   const [visibility, setVisibility] = useState<"public" | "private" | "unlisted">(
     "public"
   );
+  const [githubRepoMode, setGithubRepoMode] = useState<"none" | "custom" | string>("none");
   const [githubRepoUrl, setGithubRepoUrl] = useState("");
   const [githubInstallationId, setGithubInstallationId] = useState<string>("");
   const [githubIncludeClosed, setGithubIncludeClosed] = useState(false);
@@ -119,7 +123,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!showCreate || !user) return;
+    if (!user) return;
     fetch("/api/github/repos", { cache: "no-store", credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -128,7 +132,7 @@ export default function HomePage() {
         }
       })
       .catch(() => {});
-  }, [showCreate, user]);
+  }, [user, showCreate]);
 
   const loadBoards = useCallback(async () => {
     if (!user) return;
@@ -166,8 +170,13 @@ export default function HomePage() {
 
   async function handleCreateBoard(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() && !githubRepoUrl.trim()) {
-      toast.error("Enter a board name or paste a GitHub repository link.");
+    const activeGithubUrl =
+      boardType === "board" && githubRepoMode !== "none"
+        ? githubRepoUrl.trim()
+        : "";
+
+    if (!name.trim() && !activeGithubUrl) {
+      toast.error("Enter a board name.");
       return;
     }
     setCreating(true);
@@ -182,10 +191,13 @@ export default function HomePage() {
           description: description.trim(),
           type: boardType,
           visibility,
-          githubRepoUrl: githubRepoUrl.trim() || undefined,
-          githubInstallationId: githubInstallationId || undefined,
-          githubIncludeClosed,
-          githubTwoWaySync,
+          githubRepoUrl: activeGithubUrl || undefined,
+          githubInstallationId:
+            activeGithubUrl && githubInstallationId
+              ? githubInstallationId
+              : undefined,
+          githubIncludeClosed: activeGithubUrl ? githubIncludeClosed : false,
+          githubTwoWaySync: activeGithubUrl ? githubTwoWaySync : false,
         }),
       });
       const data = await res.json();
@@ -197,10 +209,13 @@ export default function HomePage() {
       const ghSummary = data.githubSync
         ? ` · Synced ${data.githubSync.totalIssues} GitHub issues`
         : "";
-      toast.success(`Board "${data.board?.title || name.trim()}" created${ghSummary}`);
+      toast.success(
+        `Board "${data.board?.title || name.trim()}" created${ghSummary}`
+      );
       setShowCreate(false);
       setName("");
       setDescription("");
+      setGithubRepoMode("none");
       setGithubRepoUrl("");
       setGithubInstallationId("");
       setNeedsGithubInstall(false);
@@ -247,24 +262,29 @@ export default function HomePage() {
             toast.error("Could not copy link");
           }
         } else if (action === "delete") {
-          await handleDeleteBoard(board);
+          handleDeleteBoard(board);
         }
       },
     });
   }
 
-  async function handleDeleteBoard(board: BoardSummary) {
-    if (!confirm(`Delete board "${board.title}" and all its tasks?`)) return;
-    const res = await fetch(`/api/kanban/${board.id}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    if (res.ok) {
-      toast.success(`Deleted "${board.title}"`);
-      setBoards((prev) => prev.filter((b) => b.id !== board.id));
-    } else {
-      toast.error("Could not delete board.");
-    }
+  function handleDeleteBoard(board: BoardSummary) {
+    openDeleteModal(
+      "Delete Board",
+      `Are you sure you want to permanently delete <strong>${board.title}</strong> and all its tasks?`,
+      async () => {
+        const res = await fetch(`/api/kanban/${board.id}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        if (res.ok) {
+          toast.success(`Deleted "${board.title}"`);
+          setBoards((prev) => prev.filter((b) => b.id !== board.id));
+        } else {
+          toast.error("Could not delete board.");
+        }
+      }
+    );
   }
 
   async function handleDeleteAllBoards() {
@@ -774,110 +794,30 @@ export default function HomePage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateBoard} className="flex max-h-[75vh] flex-col gap-3.5 overflow-y-auto pr-0.5">
-              {/* Optional GitHub Repository Link right at board creation */}
-              <div className="space-y-2 rounded-2xl border border-slate-400/25 bg-[#f9fafb] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1c252e]">
-                    <GitBranch className="h-3.5 w-3.5 text-[#00a76f]" />
-                    GitHub Repository Link (Optional)
-                  </span>
-                  <a
-                    href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
-                    className="text-[0.7rem] font-bold text-[#00a76f] no-underline hover:underline"
-                  >
-                    {githubRepos.length > 0 ? "Manage GitHub App" : "Install GitHub App"}
-                  </a>
-                </div>
-                <input
-                  type="text"
-                  value={githubRepoUrl}
-                  onChange={(e) => {
-                    setGithubRepoUrl(e.target.value);
-                    setGithubInstallationId("");
-                    setNeedsGithubInstall(false);
-                  }}
-                  placeholder="https://github.com/owner/repo or owner/repo"
-                  className="w-full rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
-                />
-                {githubRepos.length > 0 && (
-                  <select
-                    value={
-                      githubRepos.some((r) => r.fullName === githubRepoUrl)
-                        ? githubRepoUrl
-                        : ""
-                    }
-                    onChange={(e) => {
-                      const full = e.target.value;
-                      if (!full) return;
-                      const picked = githubRepos.find((r) => r.fullName === full);
-                      setGithubRepoUrl(full);
-                      if (picked) {
-                        setGithubInstallationId(picked.installationId);
-                        if (!name.trim()) setName(picked.name);
-                        if (!description.trim() && picked.description) {
-                          setDescription(picked.description);
-                        }
-                      }
-                    }}
-                    className="w-full rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs text-[#1c252e] outline-none focus:border-[#00a76f]"
-                  >
-                    <option value="">Or pick from your connected GitHub repos...</option>
-                    {githubRepos.map((r) => (
-                      <option key={r.fullName} value={r.fullName}>
-                        {r.fullName} ({r.openIssuesCount} open issues)
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {githubRepoUrl.trim() && (
-                  <div className="space-y-1.5 pt-1 text-[0.72rem] text-[#454f5b]">
-                    <label className="flex items-center gap-2 font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={githubTwoWaySync}
-                        onChange={(e) => setGithubTwoWaySync(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-[#00a76f]"
-                      />
-                      Two-way sync (edits, dates, labels, subtasks &amp; comments update GitHub issues)
-                    </label>
-                    <label className="flex items-center gap-2 font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={githubIncludeClosed}
-                        onChange={(e) => setGithubIncludeClosed(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-[#00a76f]"
-                      />
-                      Also import closed issues
-                    </label>
-                  </div>
-                )}
-                {needsGithubInstall && (
-                  <a
-                    href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1c252e] px-3 py-1.5 text-[0.72rem] font-bold text-white no-underline hover:bg-[#00a76f]"
-                  >
-                    <GitBranch className="h-3.5 w-3.5" />
-                    Install GitHub App for Private Repo Access
-                  </a>
-                )}
-              </div>
-
+            <form onSubmit={handleCreateBoard} className="flex max-h-[78vh] flex-col gap-3.5 overflow-y-auto pr-0.5">
               <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                Board Name {githubRepoUrl.trim() ? "(auto-filled from repo if blank)" : "*"}
+                Board Name{" "}
+                {boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim()
+                  ? "(auto-filled from repo if blank)"
+                  : "*"}
                 <input
-                  required={!githubRepoUrl.trim()}
-                  minLength={githubRepoUrl.trim() ? undefined : 2}
+                  required={!(boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim())}
+                  minLength={
+                    boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim()
+                      ? undefined
+                      : 2
+                  }
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
-                    githubRepoUrl.trim()
+                    boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim()
                       ? "Leave blank to use repository name"
                       : "e.g. SSE Product Roadmap"
                   }
                   className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                 />
               </label>
+
               <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
                 Description
                 <textarea
@@ -888,37 +828,165 @@ export default function HomePage() {
                   className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                 />
               </label>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                  Layout Type
-                  <select
+                <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                  <span>Layout Type</span>
+                  <CustomDropdown
                     value={boardType}
-                    onChange={(e) =>
-                      setBoardType(e.target.value as "board" | "topic")
-                    }
-                    className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
-                  >
-                    <option value="board">Direct Kanban Board</option>
-                    <option value="topic">Multi-Topic Workspace</option>
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                  Visibility
-                  <select
+                    onChange={(val) => {
+                      const next = val === "topic" ? "topic" : "board";
+                      setBoardType(next);
+                      if (next === "topic") {
+                        setGithubRepoMode("none");
+                        setGithubRepoUrl("");
+                        setGithubInstallationId("");
+                        setNeedsGithubInstall(false);
+                      }
+                    }}
+                    options={[
+                      {
+                        value: "board",
+                        label: "Direct Kanban Board",
+                        description: "Single board with columns & optional GitHub repo",
+                      },
+                      {
+                        value: "topic",
+                        label: "Multi-Topic Workspace",
+                        description: "Multiple topics inside one workspace",
+                      },
+                    ]}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                  <span>Visibility</span>
+                  <CustomDropdown
                     value={visibility}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setVisibility(
-                        e.target.value as "public" | "private" | "unlisted"
+                        val === "private" || val === "unlisted" ? val : "public"
                       )
                     }
-                    className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
-                  >
-                    <option value="public">Public (Workspace)</option>
-                    <option value="private">Private (Only Me)</option>
-                    <option value="unlisted">Unlisted (Link Only)</option>
-                  </select>
-                </label>
+                    options={[
+                      { value: "public", label: "Public", description: "Visible on /u/username (read-only)" },
+                      { value: "private", label: "Private", description: "Only owner & invited people" },
+                      { value: "unlisted", label: "Unlisted", description: "Anyone with link can view" },
+                    ]}
+                  />
+                </div>
               </div>
+
+              {/* GitHub Repository Dropdown: ONLY shown when creating a Direct Kanban Board */}
+              {boardType === "board" && (
+                <div className="space-y-2.5 rounded-2xl border border-slate-400/25 bg-[#f9fafb] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1c252e]">
+                      <GitBranch className="h-3.5 w-3.5 text-[#00a76f]" />
+                      GitHub Repository (Optional)
+                    </span>
+                    <a
+                      href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
+                      className="text-[0.7rem] font-bold text-[#00a76f] no-underline hover:underline"
+                    >
+                      {githubRepos.length > 0 ? "Manage GitHub App" : "Install GitHub App"}
+                    </a>
+                  </div>
+
+                  <CustomDropdown
+                    value={githubRepoMode}
+                    searchable
+                    searchPlaceholder="Search GitHub repos..."
+                    onChange={(val) => {
+                      setGithubRepoMode(val);
+                      setNeedsGithubInstall(false);
+                      if (val === "none") {
+                        setGithubRepoUrl("");
+                        setGithubInstallationId("");
+                      } else if (val === "custom") {
+                        setGithubRepoUrl("");
+                        setGithubInstallationId("");
+                      } else {
+                        const picked = githubRepos.find((r) => r.fullName === val);
+                        setGithubRepoUrl(val);
+                        setGithubInstallationId(picked?.installationId || "");
+                        if (picked) {
+                          if (!name.trim()) setName(picked.name);
+                          if (!description.trim() && picked.description) {
+                            setDescription(picked.description);
+                          }
+                        }
+                      }
+                    }}
+                    options={[
+                      {
+                        value: "none",
+                        label: "None — Blank Kanban Board",
+                        description: "Create a normal board without GitHub",
+                      },
+                      {
+                        value: "custom",
+                        label: "Paste custom GitHub URL...",
+                        description: "Enter any https://github.com/owner/repo link",
+                      },
+                      ...githubRepos.map((r) => ({
+                        value: r.fullName,
+                        label: r.fullName,
+                        description: r.description,
+                        badge: `${r.openIssuesCount} open`,
+                      })),
+                    ]}
+                  />
+
+                  {githubRepoMode === "custom" && (
+                    <input
+                      type="text"
+                      value={githubRepoUrl}
+                      onChange={(e) => {
+                        setGithubRepoUrl(e.target.value);
+                        setGithubInstallationId("");
+                        setNeedsGithubInstall(false);
+                      }}
+                      placeholder="https://github.com/owner/repo or owner/repo"
+                      className="w-full rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+                    />
+                  )}
+
+                  {githubRepoMode !== "none" && githubRepoUrl.trim() && (
+                    <div className="space-y-1.5 pt-1 text-[0.72rem] text-[#454f5b]">
+                      <label className="flex items-center gap-2 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={githubTwoWaySync}
+                          onChange={(e) => setGithubTwoWaySync(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[#00a76f]"
+                        />
+                        Two-way sync (edits, dates, labels, subtasks &amp; comments update GitHub)
+                      </label>
+                      <label className="flex items-center gap-2 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={githubIncludeClosed}
+                          onChange={(e) => setGithubIncludeClosed(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[#00a76f]"
+                        />
+                        Also import closed issues
+                      </label>
+                    </div>
+                  )}
+
+                  {needsGithubInstall && (
+                    <a
+                      href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1c252e] px-3 py-1.5 text-[0.72rem] font-bold text-white no-underline hover:bg-[#00a76f]"
+                    >
+                      <GitBranch className="h-3.5 w-3.5" />
+                      Install GitHub App for Private Repo Access
+                    </a>
+                  )}
+                </div>
+              )}
+
               <div className="mt-1.5 flex items-center justify-end gap-2.5">
                 <button
                   type="button"

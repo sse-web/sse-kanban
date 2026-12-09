@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { db } from "./db";
 import { getAppOrigin } from "./auth";
+import { ensureBoardMemberByGitHubLogins } from "./board-access";
 
 export const GITHUB_STATE_COOKIE_NAME = "sse_kanban_gh_state";
 const GITHUB_API_BASE = "https://api.github.com";
@@ -1079,6 +1080,7 @@ export async function syncGitHubIssuesForTopic(opts: {
     );
   }
 
+  const allGhAssigneeLogins = new Set<string>();
   const updateOps: Array<() => Promise<void>> = [];
   const createOps: Array<() => Promise<void>> = [];
 
@@ -1093,6 +1095,7 @@ export async function syncGitHubIssuesForTopic(opts: {
     const ghAssignees = Array.isArray(issue.assignees)
       ? issue.assignees.map((a) => a.login).filter(Boolean)
       : [];
+    for (const login of ghAssignees) allGhAssigneeLogins.add(login);
 
     const startDateObj = parsedBody.startDate
       ? new Date(parsedBody.startDate)
@@ -1325,6 +1328,14 @@ export async function syncGitHubIssuesForTopic(opts: {
   const totalSyncedCount = useIncremental
     ? existingTasks.length + created
     : issues.length;
+
+  if (allGhAssigneeLogins.size > 0) {
+    await ensureBoardMemberByGitHubLogins(
+      link.boardId,
+      Array.from(allGhAssigneeLogins),
+      link.connectedById
+    );
+  }
 
   await db.githubRepoLink.update({
     where: { id: link.id },
