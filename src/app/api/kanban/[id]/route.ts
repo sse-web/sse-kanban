@@ -1,6 +1,11 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { resolveBoardAccess } from "@/lib/board-access";
+import {
+  parseGitHubRepoUrl,
+  resolveGitHubRepoForUser,
+  syncGitHubIssuesForTopic,
+} from "@/lib/github-app";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -144,9 +149,55 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => null);
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
-  const description =
+  let name = typeof body?.name === "string" ? body.name.trim() : "";
+  let description =
     typeof body?.description === "string" ? body.description.trim() : null;
+  const rawGithubUrl =
+    typeof body?.githubRepoUrl === "string" ? body.githubRepoUrl.trim() : "";
+  const includeClosed = Boolean(body?.githubIncludeClosed);
+  const twoWaySync = body?.githubTwoWaySync !== false;
+
+  let resolvedGh: {
+    mode: "app" | "public";
+    installationId: string;
+    repoId: string;
+    repoOwner: string;
+    repoName: string;
+    repoFullName: string;
+  } | null = null;
+
+  if (rawGithubUrl) {
+    const parsed = parseGitHubRepoUrl(rawGithubUrl);
+    if (!parsed) {
+      return NextResponse.json(
+        { message: "Invalid GitHub repository URL." },
+        { status: 400 }
+      );
+    }
+    const lookup = await resolveGitHubRepoForUser({
+      userId: session.user.id,
+      owner: parsed.owner,
+      repo: parsed.repo,
+    });
+    if (!lookup.found) {
+      return NextResponse.json(
+        { message: lookup.reason, needsGitHubInstall: true },
+        { status: 400 }
+      );
+    }
+    resolvedGh = {
+      mode: lookup.mode,
+      installationId: lookup.installationId,
+      repoId: String(lookup.repo.id),
+      repoOwner: lookup.repo.owner.login,
+      repoName: lookup.repo.name,
+      repoFullName: lookup.repo.full_name,
+    };
+    if (!name) name = lookup.repo.name;
+    if (!description && lookup.repo.description) {
+      description = lookup.repo.description;
+    }
+  }
 
   if (!name || name.length < 2) {
     return NextResponse.json(
@@ -170,7 +221,33 @@ export async function POST(
         ],
       },
     },
+    include: {
+      columns: { orderBy: { position: "asc" }, select: { id: true } },
+    },
   });
+
+  if (resolvedGh) {
+    await db.githubRepoLink.create({
+      data: {
+        boardId,
+        topicId: topic.id,
+        installationId: resolvedGh.installationId,
+        repoId: resolvedGh.repoId,
+        repoOwner: resolvedGh.repoOwner,
+        repoName: resolvedGh.repoName,
+        repoFullName: resolvedGh.repoFullName,
+        openColumnId: topic.columns[0]?.id ?? null,
+        doneColumnId: topic.columns[topic.columns.length - 1]?.id ?? null,
+        autoSync: true,
+        includeClosed,
+        twoWaySync: resolvedGh.mode === "app" ? twoWaySync : false,
+        connectedById: session.user.id,
+      },
+    });
+    await syncGitHubIssuesForTopic({ topicId: topic.id, force: true }).catch(
+      () => {}
+    );
+  }
 
   return NextResponse.json(
     { topic, url: `/kanban/${boardId}/${topic.id}` },

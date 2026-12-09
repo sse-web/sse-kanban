@@ -734,6 +734,9 @@ export function updateTask({
     labels?: string[];
     attachments?: string[];
     completed?: boolean;
+    githubMilestoneNumber?: number | null;
+    githubMilestoneTitle?: string | null;
+    githubAssignees?: string[];
   };
 }) {
   return async (dispatch: Dispatch) => {

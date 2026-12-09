@@ -15,11 +15,16 @@ export default function Task(props: TaskProps) {
   const { currentTask } = useSelector((state) => state.kanban);
   const isDetailOpen = currentTask && currentTask.id === props.task.id;
 
+  const totalSubtasks = props.task.subtasks?.length || 0;
+  const doneSubtasks =
+    props.task.subtasks?.filter((s) => s.completed).length || 0;
+
   const hasFooterContent =
     (props.task.comments?.length || 0) > 0 ||
     (props.task.attachments?.length || 0) > 0 ||
     (props.task.assignee?.length || 0) > 0 ||
-    (props.task._count?.taskLikes || 0) > 0;
+    (props.task._count?.taskLikes || 0) > 0 ||
+    totalSubtasks > 0;
 
   const handleTaskClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -27,7 +32,11 @@ export default function Task(props: TaskProps) {
   };
 
   return (
-    <Draggable draggableId={props.task.id} index={props.index} isDragDisabled={props.canEdit === false}>
+    <Draggable
+      draggableId={props.task.id}
+      index={props.index}
+      isDragDisabled={props.canEdit === false}
+    >
       {(provided) => (
         <li
           data-task-id={props.task.id}
@@ -51,43 +60,123 @@ export default function Task(props: TaskProps) {
           <div className="css-m1s1we">
             <TaskPriority priority={props.task.priority} />
 
-            {props.task.githubIssueNumber && props.task.githubIssueUrl && (
-              <a
-                href={props.task.githubIssueUrl}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
+            {(props.task.githubIssueNumber || props.task.githubMilestoneTitle) && (
+              <div
                 style={{
-                  display: "inline-flex",
+                  display: "flex",
+                  flexWrap: "wrap",
                   alignItems: "center",
                   gap: "4px",
-                  width: "fit-content",
                   marginBottom: "4px",
-                  padding: "2px 7px",
-                  borderRadius: "6px",
-                  fontSize: "0.68rem",
-                  fontWeight: 700,
-                  textDecoration: "none",
-                  background:
-                    props.task.githubState === "closed"
-                      ? "rgba(142, 51, 255, 0.12)"
-                      : "rgba(0, 167, 111, 0.12)",
-                  color:
-                    props.task.githubState === "closed"
-                      ? "#5119b7"
-                      : "#007867",
                 }}
               >
-                <span>GH #{props.task.githubIssueNumber}</span>
-              </a>
+                {props.task.githubIssueNumber && props.task.githubIssueUrl && (
+                  <a
+                    href={props.task.githubIssueUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "4px",
+                      padding: "2px 7px",
+                      borderRadius: "6px",
+                      fontSize: "0.68rem",
+                      fontWeight: 700,
+                      textDecoration: "none",
+                      background:
+                        props.task.githubState === "closed"
+                          ? "rgba(142, 51, 255, 0.12)"
+                          : "rgba(0, 167, 111, 0.12)",
+                      color:
+                        props.task.githubState === "closed"
+                          ? "#5119b7"
+                          : "#007867",
+                    }}
+                  >
+                    GH #{props.task.githubIssueNumber}
+                  </a>
+                )}
+                {props.task.githubMilestoneTitle && (
+                  <span
+                    style={{
+                      padding: "2px 7px",
+                      borderRadius: "6px",
+                      fontSize: "0.66rem",
+                      fontWeight: 700,
+                      background: "rgba(0, 184, 217, 0.12)",
+                      color: "#006c9c",
+                      maxWidth: "120px",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {props.task.githubMilestoneTitle}
+                  </span>
+                )}
+              </div>
             )}
+
             <span className="MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap css-r9of5j">
               {props.task.name}
             </span>
 
+            {props.task.labels && props.task.labels.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "4px",
+                  marginTop: "6px",
+                }}
+              >
+                {props.task.labels.slice(0, 3).map((lbl) => (
+                  <span
+                    key={lbl}
+                    style={{
+                      padding: "1px 6px",
+                      borderRadius: "5px",
+                      background: "rgba(145, 158, 171, 0.14)",
+                      color: "#454f5b",
+                      fontSize: "0.66rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {lbl}
+                  </span>
+                ))}
+                {props.task.labels.length > 3 && (
+                  <span
+                    style={{
+                      fontSize: "0.66rem",
+                      fontWeight: 700,
+                      color: "#919eab",
+                    }}
+                  >
+                    +{props.task.labels.length - 3}
+                  </span>
+                )}
+              </div>
+            )}
+
             {hasFooterContent && (
               <div className="MuiBox-root css-1513z0b">
                 <TaskStats task={props.task} />
+                {totalSubtasks > 0 && (
+                  <span
+                    style={{
+                      marginLeft: "8px",
+                      fontSize: "0.7rem",
+                      fontWeight: 700,
+                      color:
+                        doneSubtasks === totalSubtasks ? "#00a76f" : "#637381",
+                    }}
+                  >
+                    ☑ {doneSubtasks}/{totalSubtasks}
+                  </span>
+                )}
                 <span className="MuiBox-root css-i9gxme"></span>
                 <TaskAssignees assignees={props.task.assignee} />
               </div>

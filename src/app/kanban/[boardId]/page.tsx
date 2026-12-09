@@ -61,6 +61,7 @@ export default function BoardTopicsPage() {
   const [showInvite, setShowInvite] = useState(false);
   const [topicName, setTopicName] = useState("");
   const [topicDesc, setTopicDesc] = useState("");
+  const [topicGithubUrl, setTopicGithubUrl] = useState("");
   const [creating, setCreating] = useState(false);
 
   const loadBoard = useCallback(async () => {
@@ -97,7 +98,7 @@ export default function BoardTopicsPage() {
 
   async function handleCreateTopic(e: React.FormEvent) {
     e.preventDefault();
-    if (!topicName.trim()) return;
+    if (!topicName.trim() && !topicGithubUrl.trim()) return;
     setCreating(true);
     try {
       const res = await fetch(`/api/kanban/${boardId}`, {
@@ -107,6 +108,7 @@ export default function BoardTopicsPage() {
         body: JSON.stringify({
           name: topicName.trim(),
           description: topicDesc.trim() || null,
+          githubRepoUrl: topicGithubUrl.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -118,6 +120,7 @@ export default function BoardTopicsPage() {
       setShowCreate(false);
       setTopicName("");
       setTopicDesc("");
+      setTopicGithubUrl("");
       if (data.url) router.push(data.url);
       else await loadBoard();
     } finally {
@@ -343,10 +346,19 @@ export default function BoardTopicsPage() {
             </div>
             <form onSubmit={handleCreateTopic} className="flex flex-col gap-3.5">
               <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                Topic Name *
+                GitHub Repo Link (Optional)
                 <input
-                  required
-                  minLength={2}
+                  value={topicGithubUrl}
+                  onChange={(e) => setTopicGithubUrl(e.target.value)}
+                  placeholder="https://github.com/owner/repo or owner/repo"
+                  className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-xs font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                Topic Name {topicGithubUrl.trim() ? "(auto-filled if blank)" : "*"}
+                <input
+                  required={!topicGithubUrl.trim()}
+                  minLength={topicGithubUrl.trim() ? undefined : 2}
                   value={topicName}
                   onChange={(e) => setTopicName(e.target.value)}
                   placeholder="e.g. Sprint 14"

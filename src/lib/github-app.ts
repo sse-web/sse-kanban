@@ -5,6 +5,8 @@ import { getAppOrigin } from "./auth";
 export const GITHUB_STATE_COOKIE_NAME = "sse_kanban_gh_state";
 const GITHUB_API_BASE = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
+const META_BLOCK_START = "<!-- sse-kanban:start -->";
+const META_BLOCK_END = "<!-- sse-kanban:end -->";
 
 interface CachedInstallToken {
   token: string;
@@ -28,8 +30,29 @@ export interface GitHubIssueItem {
   body: string | null;
   state: "open" | "closed";
   html_url: string;
-  labels: Array<{ name?: string } | string>;
+  labels: Array<{ name?: string; color?: string } | string>;
+  milestone?: {
+    number: number;
+    title: string;
+    due_on?: string | null;
+  } | null;
+  assignees?: Array<{
+    login: string;
+    avatar_url?: string;
+  }>;
   pull_request?: unknown;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GitHubIssueCommentItem {
+  id: number;
+  issue_url: string;
+  body: string;
+  user?: {
+    login?: string;
+    avatar_url?: string;
+  } | null;
   created_at: string;
   updated_at: string;
 }
@@ -46,6 +69,53 @@ export interface GitHubRepoSummary {
     login: string;
     avatar_url?: string;
   };
+}
+
+export interface GitHubRepoMetadata {
+  labels: Array<{ name: string; color: string; description: string | null }>;
+  milestones: Array<{
+    number: number;
+    title: string;
+    dueOn: string | null;
+    state: string;
+  }>;
+  assignees: Array<{ login: string; avatarUrl: string | null }>;
+}
+
+export interface ParsedGitHubBody {
+  description: string;
+  subtasks: Array<{ title: string; completed: boolean }>;
+  startDate: string | null;
+  endDate: string | null;
+  priority: "low" | "medium" | "high" | null;
+}
+
+export function parseGitHubRepoUrl(
+  input: string
+): { owner: string; repo: string; fullName: string } | null {
+  const trimmed = (input || "").trim();
+  if (!trimmed) return null;
+
+  const cleaned = trimmed
+    .replace(/^git@github\.com:/i, "")
+    .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
+    .replace(/^github\.com\//i, "")
+    .replace(/^\/+|\/+$/g, "");
+
+  const parts = cleaned.split("/").filter(Boolean);
+  if (parts.length < 2) return null;
+
+  const owner = parts[0].trim();
+  const repo = parts[1].trim().replace(/\.git$/i, "");
+
+  if (
+    !/^[A-Za-z0-9_.-]{1,100}$/.test(owner) ||
+    !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)
+  ) {
+    return null;
+  }
+
+  return { owner, repo, fullName: `${owner}/${repo}` };
 }
 
 export function getGitHubAppConfig() {
@@ -65,7 +135,7 @@ export function getGitHubAppConfig() {
       /* keep raw */
     }
   }
-  privateKey = privateKey.replace(/\\n/g, "\n").replace(/\n/g, "\n");
+  privateKey = privateKey.replace(/\\n/g, "\n");
 
   return {
     appId,
@@ -127,7 +197,9 @@ export function readGitHubStateCookie(
 export function createGitHubAppJwt(): string {
   const { appId, privateKey } = getGitHubAppConfig();
   if (!appId || !privateKey) {
-    throw new Error("GitHub App is not configured (missing GITHUB_APP_ID or GITHUB_APP_PRIVATE_KEY).");
+    throw new Error(
+      "GitHub App is not configured (missing GITHUB_APP_ID or GITHUB_APP_PRIVATE_KEY)."
+    );
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -138,7 +210,7 @@ export function createGitHubAppJwt(): string {
   const payload = Buffer.from(
     JSON.stringify({
       iat: now - 60,
-      exp: now + 540, // 9 minutes (GitHub max is 10 minutes)
+      exp: now + 540,
       iss: appId,
     }),
     "utf8"
@@ -197,6 +269,21 @@ export async function getInstallationAccessToken(
   return data.token;
 }
 
+async function getGitHubAuthHeaders(
+  installationId: string
+): Promise<Record<string, string>> {
+  const base: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": GITHUB_API_VERSION,
+    "User-Agent": "SSE-Kanban-App",
+  };
+  if (installationId && installationId !== "public") {
+    const token = await getInstallationAccessToken(installationId);
+    base.Authorization = `Bearer ${token}`;
+  }
+  return base;
+}
+
 export async function getGitHubInstallationDetails(installationId: string): Promise<{
   installationId: string;
   accountLogin: string;
@@ -238,19 +325,10 @@ export async function getGitHubInstallationDetails(installationId: string): Prom
 export async function listInstallationRepositories(
   installationId: string
 ): Promise<GitHubRepoSummary[]> {
-  const token = await getInstallationAccessToken(installationId);
+  const headers = await getGitHubAuthHeaders(installationId);
   const res = await fetch(
     `${GITHUB_API_BASE}/installation/repositories?per_page=100`,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        "User-Agent": "SSE-Kanban-App",
-      },
-      cache: "no-store",
-    }
+    { method: "GET", headers, cache: "no-store" }
   );
 
   if (!res.ok) {
@@ -261,6 +339,109 @@ export async function listInstallationRepositories(
   return Array.isArray(data.repositories) ? data.repositories : [];
 }
 
+/**
+ * Resolves a GitHub repository URL/slug for a user.
+ * 1) Checks the user's installed GitHub App installations for write-capable access.
+ * 2) Falls back to GitHub public REST API if the repository is public (read-only sync until app installed).
+ */
+export async function resolveGitHubRepoForUser(input: {
+  userId: string;
+  owner: string;
+  repo: string;
+  preferredInstallationId?: string | null;
+}): Promise<
+  | {
+      found: true;
+      mode: "app" | "public";
+      installationId: string;
+      repo: GitHubRepoSummary;
+    }
+  | { found: false; reason: string }
+> {
+  const cfg = getGitHubAppConfig();
+  const installations = cfg.isConfigured
+    ? await db.githubInstallation.findMany({
+        where: { userId: input.userId },
+        orderBy: { updatedAt: "desc" },
+      })
+    : [];
+
+  const orderedInstalls = input.preferredInstallationId
+    ? [
+        ...installations.filter(
+          (i) => i.installationId === input.preferredInstallationId
+        ),
+        ...installations.filter(
+          (i) => i.installationId !== input.preferredInstallationId
+        ),
+      ]
+    : installations;
+
+  for (const inst of orderedInstalls) {
+    try {
+      const headers = await getGitHubAuthHeaders(inst.installationId);
+      const res = await fetch(
+        `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+          input.owner
+        )}/${encodeURIComponent(input.repo)}`,
+        {
+          method: "GET",
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        }
+      );
+      if (res.ok) {
+        const repo = (await res.json()) as GitHubRepoSummary;
+        return {
+          found: true,
+          mode: "app",
+          installationId: inst.installationId,
+          repo,
+        };
+      }
+    } catch {
+      /* try next installation */
+    }
+  }
+
+  // Try public unauthenticated lookup so any public GitHub URL works immediately
+  try {
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+        input.owner
+      )}/${encodeURIComponent(input.repo)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": GITHUB_API_VERSION,
+          "User-Agent": "SSE-Kanban-App",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (res.ok) {
+      const repo = (await res.json()) as GitHubRepoSummary;
+      return {
+        found: true,
+        mode: "public",
+        installationId: "public",
+        repo,
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+
+  return {
+    found: false,
+    reason:
+      "Repository not found or is private. Install the SSE Kanban GitHub App on this repository first.",
+  };
+}
+
 export async function fetchRepositoryIssues(input: {
   installationId: string;
   owner: string;
@@ -268,32 +449,290 @@ export async function fetchRepositoryIssues(input: {
   state: "open" | "all";
   since?: string;
 }): Promise<GitHubIssueItem[]> {
-  const token = await getInstallationAccessToken(input.installationId);
-  const sinceParam = input.since ? `&since=${encodeURIComponent(input.since)}` : "";
+  const headers = await getGitHubAuthHeaders(input.installationId);
+  const sinceParam = input.since
+    ? `&since=${encodeURIComponent(input.since)}`
+    : "";
   const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(
     input.owner
   )}/${encodeURIComponent(input.repo)}/issues?state=${
     input.state
   }&per_page=100&sort=updated&direction=desc${sinceParam}`;
 
-  const res = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": GITHUB_API_VERSION,
-      "User-Agent": "SSE-Kanban-App",
-    },
-    cache: "no-store",
-  });
-
+  const res = await fetch(url, { method: "GET", headers, cache: "no-store" });
   if (!res.ok) {
     throw new Error(`Could not fetch GitHub issues (${res.status}).`);
   }
 
   const raw = (await res.json()) as GitHubIssueItem[];
-  // GitHub's /issues endpoint includes Pull Requests; filter them out so only real issues sync.
   return Array.isArray(raw) ? raw.filter((it) => !it.pull_request) : [];
+}
+
+export async function fetchRepositoryIssueComments(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  since?: string;
+}): Promise<GitHubIssueCommentItem[]> {
+  try {
+    const headers = await getGitHubAuthHeaders(input.installationId);
+    const sinceParam = input.since
+      ? `&since=${encodeURIComponent(input.since)}`
+      : "";
+    const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+      input.owner
+    )}/${encodeURIComponent(
+      input.repo
+    )}/issues/comments?per_page=100&sort=updated&direction=desc${sinceParam}`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as GitHubIssueCommentItem[];
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchRepositoryMetadata(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+}): Promise<GitHubRepoMetadata> {
+  const headers = await getGitHubAuthHeaders(input.installationId);
+  const base = `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+    input.owner
+  )}/${encodeURIComponent(input.repo)}`;
+
+  const [labelsRes, milestonesRes, assigneesRes] = await Promise.all([
+    fetch(`${base}/labels?per_page=100`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null),
+    fetch(`${base}/milestones?state=open&per_page=50`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null),
+    input.installationId !== "public"
+      ? fetch(`${base}/assignees?per_page=50`, {
+          method: "GET",
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const rawLabels =
+    labelsRes && labelsRes.ok ? ((await labelsRes.json()) as any[]) : [];
+  const rawMilestones =
+    milestonesRes && milestonesRes.ok
+      ? ((await milestonesRes.json()) as any[])
+      : [];
+  const rawAssignees =
+    assigneesRes && assigneesRes.ok
+      ? ((await assigneesRes.json()) as any[])
+      : [];
+
+  return {
+    labels: Array.isArray(rawLabels)
+      ? rawLabels.map((l) => ({
+          name: String(l.name || ""),
+          color: String(l.color || "00a76f").replace(/^#/, ""),
+          description: l.description ? String(l.description) : null,
+        }))
+      : [],
+    milestones: Array.isArray(rawMilestones)
+      ? rawMilestones.map((m) => ({
+          number: Number(m.number),
+          title: String(m.title || ""),
+          dueOn: m.due_on ? String(m.due_on) : null,
+          state: String(m.state || "open"),
+        }))
+      : [],
+    assignees: Array.isArray(rawAssignees)
+      ? rawAssignees.map((a) => ({
+          login: String(a.login || ""),
+          avatarUrl: a.avatar_url ? String(a.avatar_url) : null,
+        }))
+      : [],
+  };
+}
+
+// ==============================================================================
+// RICH MARKDOWN BODY PARSER & COMPOSER (Description + Subtasks + Dates + Priority)
+// ==============================================================================
+function formatShortDate(date: Date): string {
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody {
+  const full = (rawBody || "").replace(/\r\n/g, "\n");
+  let startDate: string | null = null;
+  let endDate: string | null = null;
+  let priority: "low" | "medium" | "high" | null = null;
+
+  // 1. Extract hidden metadata JSON if present
+  const metaMatch = full.match(/<!--\s*sse-kanban:meta\s+(\{[\s\S]*?\})\s*-->/);
+  if (metaMatch) {
+    try {
+      const parsed = JSON.parse(metaMatch[1]) as {
+        start?: string | null;
+        end?: string | null;
+        priority?: string | null;
+      };
+      if (parsed.start && !Number.isNaN(new Date(parsed.start).getTime())) {
+        startDate = parsed.start;
+      }
+      if (parsed.end && !Number.isNaN(new Date(parsed.end).getTime())) {
+        endDate = parsed.end;
+      }
+      if (
+        parsed.priority === "low" ||
+        parsed.priority === "medium" ||
+        parsed.priority === "high"
+      ) {
+        priority = parsed.priority;
+      }
+    } catch {
+      /* ignore malformed meta */
+    }
+  }
+
+  // 2. Extract Markdown task-list checkboxes (`- [ ] ...` / `- [x] ...`) as subtasks
+  const subtasks: Array<{ title: string; completed: boolean }> = [];
+  const taskLineRegex = /^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$/;
+  for (const line of full.split("\n")) {
+    const m = line.match(taskLineRegex);
+    if (m) {
+      subtasks.push({
+        completed: m[1].toLowerCase() === "x",
+        title: m[2].trim(),
+      });
+    }
+  }
+
+  // 3. Extract clean description (remove managed SSE Kanban footer block)
+  let description = full;
+  const startIdx = description.indexOf(META_BLOCK_START);
+  const endIdx = description.indexOf(META_BLOCK_END);
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    description = (
+      description.slice(0, startIdx) +
+      description.slice(endIdx + META_BLOCK_END.length)
+    ).trim();
+  }
+
+  return { description, subtasks, startDate, endDate, priority };
+}
+
+export function composeGitHubIssueBody(input: {
+  description?: string | null;
+  subtasks?: Array<{ title: string; completed: boolean }>;
+  due?: Date[];
+  priority?: "low" | "medium" | "high";
+}): string {
+  const cleanDesc = (input.description || "").trim();
+  const subtasks = input.subtasks || [];
+  const validDates = (input.due || [])
+    .map((d) => new Date(d))
+    .filter((d) => !Number.isNaN(d.getTime()));
+
+  const startDate = validDates[0] || null;
+  const endDate = validDates[1] || validDates[0] || null;
+
+  const sections: string[] = [];
+  if (cleanDesc) sections.push(cleanDesc);
+
+  const managedLines: string[] = [META_BLOCK_START];
+
+  if (subtasks.length > 0) {
+    managedLines.push("### Subtasks");
+    for (const st of subtasks) {
+      managedLines.push(`- [${st.completed ? "x" : " "}] ${st.title}`);
+    }
+    managedLines.push("");
+  }
+
+  const metaChips: string[] = [];
+  if (startDate) metaChips.push(`**Start:** ${formatShortDate(startDate)}`);
+  if (endDate) metaChips.push(`**End:** ${formatShortDate(endDate)}`);
+  if (input.priority) {
+    const label =
+      input.priority.charAt(0).toUpperCase() + input.priority.slice(1);
+    metaChips.push(`**Priority:** ${label}`);
+  }
+
+  if (metaChips.length > 0) {
+    managedLines.push("---");
+    managedLines.push(`> **SSE Kanban** · ${metaChips.join(" · ")}`);
+  }
+
+  const metaJson = JSON.stringify({
+    start: startDate ? startDate.toISOString() : null,
+    end: endDate ? endDate.toISOString() : null,
+    priority: input.priority || "medium",
+  });
+  managedLines.push(`<!-- sse-kanban:meta ${metaJson} -->`);
+  managedLines.push(META_BLOCK_END);
+
+  sections.push(managedLines.join("\n"));
+  return sections.join("\n\n").trim();
+}
+
+export async function createGitHubIssue(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  title: string;
+  body?: string;
+  labels?: string[];
+  milestone?: number | null;
+  assignees?: string[];
+}): Promise<GitHubIssueItem | null> {
+  if (!input.installationId || input.installationId === "public") return null;
+  try {
+    const headers = await getGitHubAuthHeaders(input.installationId);
+    const payload: Record<string, unknown> = {
+      title: input.title,
+      body: input.body ?? "",
+    };
+    if (input.labels && input.labels.length > 0) payload.labels = input.labels;
+    if (typeof input.milestone === "number") payload.milestone = input.milestone;
+    if (input.assignees && input.assignees.length > 0) {
+      payload.assignees = input.assignees;
+    }
+
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+        input.owner
+      )}/${encodeURIComponent(input.repo)}/issues`,
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+        signal: AbortSignal.timeout(4500),
+      }
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as GitHubIssueItem;
+  } catch (err) {
+    console.error("createGitHubIssue error:", err);
+    return null;
+  }
 }
 
 export async function updateGitHubIssue(input: {
@@ -305,14 +744,19 @@ export async function updateGitHubIssue(input: {
   body?: string | null;
   state?: "open" | "closed";
   labels?: string[];
+  milestone?: number | null;
+  assignees?: string[];
 }): Promise<boolean> {
+  if (!input.installationId || input.installationId === "public") return false;
   try {
-    const token = await getInstallationAccessToken(input.installationId);
+    const headers = await getGitHubAuthHeaders(input.installationId);
     const payload: Record<string, unknown> = {};
     if (input.title !== undefined) payload.title = input.title;
     if (input.body !== undefined) payload.body = input.body ?? "";
     if (input.state !== undefined) payload.state = input.state;
     if (input.labels !== undefined) payload.labels = input.labels;
+    if (input.milestone !== undefined) payload.milestone = input.milestone;
+    if (input.assignees !== undefined) payload.assignees = input.assignees;
 
     const res = await fetch(
       `${GITHUB_API_BASE}/repos/${encodeURIComponent(
@@ -320,21 +764,84 @@ export async function updateGitHubIssue(input: {
       )}/${encodeURIComponent(input.repo)}/issues/${input.issueNumber}`,
       {
         method: "PATCH",
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          "X-GitHub-Api-Version": GITHUB_API_VERSION,
-          "User-Agent": "SSE-Kanban-App",
-        },
+        headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         cache: "no-store",
+        signal: AbortSignal.timeout(5000),
       }
     );
     return res.ok;
   } catch (err) {
     console.error("GitHub two-way issue update failed:", err);
     return false;
+  }
+}
+
+export async function postCommentToGitHub(input: {
+  taskId: string;
+  commentId: string;
+  message: string;
+  messageType: "text" | "image";
+  authorName: string;
+  authorUsername?: string | null;
+}): Promise<void> {
+  try {
+    const task = await db.task.findUnique({
+      where: { id: input.taskId },
+      include: { column: { select: { topicId: true } } },
+    });
+    if (!task?.githubIssueNumber || !task.column?.topicId) return;
+
+    const link = await db.githubRepoLink.findUnique({
+      where: { topicId: task.column.topicId },
+    });
+    if (
+      !link ||
+      !link.twoWaySync ||
+      !link.installationId ||
+      link.installationId === "public"
+    ) {
+      return;
+    }
+
+    const authorTag = input.authorUsername
+      ? `**${input.authorName}** (\`@${input.authorUsername}\`)`
+      : `**${input.authorName}**`;
+
+    const renderedBody =
+      input.messageType === "image" && input.message.startsWith("http")
+        ? `${authorTag} via SSE Kanban:\n\n![attachment](${input.message})`
+        : input.messageType === "image"
+          ? `${authorTag} attached an image in SSE Kanban.`
+          : `${authorTag} via SSE Kanban:\n\n${input.message}`;
+
+    const headers = await getGitHubAuthHeaders(link.installationId);
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+        link.repoOwner
+      )}/${encodeURIComponent(link.repoName)}/issues/${
+        task.githubIssueNumber
+      }/comments`,
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ body: renderedBody }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+
+    if (res.ok) {
+      const created = (await res.json()) as { id?: number };
+      if (created?.id) {
+        await db.comment.update({
+          where: { id: input.commentId },
+          data: { githubCommentId: String(created.id) },
+        });
+      }
+    }
+  } catch (err) {
+    console.error("postCommentToGitHub non-fatal error:", err);
   }
 }
 
@@ -348,7 +855,10 @@ export function verifyGitHubWebhookSignature(
 
   const expected =
     "sha256=" +
-    crypto.createHmac("sha256", webhookSecret).update(rawBody, "utf8").digest("hex");
+    crypto
+      .createHmac("sha256", webhookSecret)
+      .update(rawBody, "utf8")
+      .digest("hex");
 
   const a = Buffer.from(signatureHeader);
   const b = Buffer.from(expected);
@@ -362,27 +872,38 @@ function extractLabels(labels: GitHubIssueItem["labels"]): string[] {
     .map((l) => (typeof l === "string" ? l : l?.name || ""))
     .map((s) => s.trim())
     .filter(Boolean)
-    .slice(0, 10);
+    .slice(0, 15);
 }
 
 function inferPriorityFromLabels(labels: string[]): "low" | "medium" | "high" {
   const lower = labels.map((l) => l.toLowerCase());
   if (
     lower.some((l) =>
-      ["urgent", "critical", "high", "p0", "p1", "bug"].includes(l)
+      ["urgent", "critical", "high", "priority:high", "p0", "p1", "bug"].includes(
+        l
+      )
     )
   ) {
     return "high";
   }
-  if (lower.some((l) => ["low", "minor", "p3", "good first issue"].includes(l))) {
+  if (
+    lower.some((l) =>
+      ["low", "priority:low", "minor", "p3", "good first issue"].includes(l)
+    )
+  ) {
     return "low";
   }
   return "medium";
 }
 
+function parseIssueNumberFromUrl(issueUrl: string): number | null {
+  const m = issueUrl.match(/\/issues\/(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
 /**
- * Syncs issues from a linked GitHub repository into a Kanban topic's columns.
- * Idempotent: matches existing tasks by `githubIssueId`, never creates duplicates.
+ * Syncs issues, labels, dates/milestones, subtasks (Markdown checklists), assignees, and comments
+ * from a linked GitHub repository into a Kanban topic's columns.
  */
 export async function syncGitHubIssuesForTopic(opts: {
   topicId: string;
@@ -400,10 +921,15 @@ export async function syncGitHubIssuesForTopic(opts: {
   });
 
   if (!link) {
-    return { synced: false, skipped: true, created: 0, updated: 0, totalIssues: 0 };
+    return {
+      synced: false,
+      skipped: true,
+      created: 0,
+      updated: 0,
+      totalIssues: 0,
+    };
   }
 
-  // Throttle automatic syncs to once every 60 seconds unless forced
   if (
     !opts.force &&
     link.lastSyncedAt &&
@@ -445,42 +971,60 @@ export async function syncGitHubIssuesForTopic(opts: {
 
   const columnIds = columns.map((c) => c.id);
   const useIncremental = Boolean(!opts.force && link.lastSyncedAt);
-  // Look back 2 minutes from lastSyncedAt to avoid clock-skew gaps on incremental syncs
   const sinceIso =
     useIncremental && link.lastSyncedAt
       ? new Date(link.lastSyncedAt.getTime() - 120_000).toISOString()
       : undefined;
 
-  // Run GitHub fetch + existing task lookup + column counts concurrently
-  const [issues, existingTasks, openColCount, doneColCount] = await Promise.all([
-    fetchRepositoryIssues({
-      installationId: link.installationId,
-      owner: link.repoOwner,
-      repo: link.repoName,
-      state: link.includeClosed || useIncremental ? "all" : "open",
-      since: sinceIso,
-    }),
-    db.task.findMany({
-      where: {
-        columnId: { in: columnIds },
-        githubIssueId: { not: null },
-      },
-      select: {
-        id: true,
-        columnId: true,
-        githubIssueId: true,
-        name: true,
-        description: true,
-        labels: true,
-        completed: true,
-        githubState: true,
-      },
-    }),
-    db.task.count({ where: { columnId: openColId } }),
-    doneColId === openColId
-      ? Promise.resolve(0)
-      : db.task.count({ where: { columnId: doneColId } }),
-  ]);
+  const [issues, repoComments, existingTasks, openColCount, doneColCount] =
+    await Promise.all([
+      fetchRepositoryIssues({
+        installationId: link.installationId,
+        owner: link.repoOwner,
+        repo: link.repoName,
+        state: link.includeClosed || useIncremental ? "all" : "open",
+        since: sinceIso,
+      }),
+      fetchRepositoryIssueComments({
+        installationId: link.installationId,
+        owner: link.repoOwner,
+        repo: link.repoName,
+        since: sinceIso,
+      }),
+      db.task.findMany({
+        where: {
+          columnId: { in: columnIds },
+          githubIssueId: { not: null },
+        },
+        select: {
+          id: true,
+          columnId: true,
+          githubIssueId: true,
+          githubIssueNumber: true,
+          name: true,
+          description: true,
+          labels: true,
+          priority: true,
+          due: true,
+          completed: true,
+          githubState: true,
+          githubMilestoneNumber: true,
+          githubMilestoneTitle: true,
+          githubAssignees: true,
+          subtasks: {
+            select: { id: true, title: true, completed: true },
+            orderBy: { position: "asc" },
+          },
+          comments: {
+            select: { githubCommentId: true },
+          },
+        },
+      }),
+      db.task.count({ where: { columnId: openColId } }),
+      doneColId === openColId
+        ? Promise.resolve(0)
+        : db.task.count({ where: { columnId: doneColId } }),
+    ]);
 
   const existingByIssueId = new Map(
     existingTasks
@@ -493,46 +1037,50 @@ export async function syncGitHubIssuesForTopic(opts: {
     [doneColId, doneColId === openColId ? openColCount : doneColCount],
   ]);
 
-  const now = new Date();
-  const tomorrow = new Date(now.getTime() + 86_400_000);
+  let created = 0;
+  let updated = 0;
 
-  const tasksToCreate: Array<{
-    name: string;
-    description: string;
-    labels: string[];
-    priority: "low" | "medium" | "high";
-    attachments: string[];
-    due: Date[];
-    completed: boolean;
-    position: number;
-    reporterId: string;
-    columnId: string;
-    githubIssueId: string;
-    githubIssueNumber: number;
-    githubIssueUrl: string;
-    githubState: string;
-    githubRepoFullName: string;
-  }> = [];
+  const taskIdByIssueNumber = new Map<number, string>();
+  const existingCommentIdsByTask = new Map<string, Set<string>>();
+  for (const t of existingTasks) {
+    if (t.githubIssueNumber) {
+      taskIdByIssueNumber.set(t.githubIssueNumber, t.id);
+    }
+    existingCommentIdsByTask.set(
+      t.id,
+      new Set(
+        (t.comments || [])
+          .map((c) => c.githubCommentId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+  }
 
-  const tasksToUpdate: Array<{
-    id: string;
-    data: {
-      name: string;
-      description: string;
-      labels: string[];
-      completed: boolean;
-      githubState: string;
-      githubIssueUrl: string;
-      githubIssueNumber: number;
-      githubRepoFullName: string;
-      columnId: string;
-    };
-  }> = [];
+  const updateOps: Array<() => Promise<void>> = [];
+  const createOps: Array<() => Promise<void>> = [];
 
   for (const issue of issues) {
     const issueIdStr = String(issue.id);
     const labels = extractLabels(issue.labels);
     const isClosed = issue.state === "closed";
+    const parsedBody = parseGitHubIssueBody(issue.body);
+    const priority = parsedBody.priority || inferPriorityFromLabels(labels);
+    const milestoneNumber = issue.milestone?.number ?? null;
+    const milestoneTitle = issue.milestone?.title ?? null;
+    const ghAssignees = Array.isArray(issue.assignees)
+      ? issue.assignees.map((a) => a.login).filter(Boolean)
+      : [];
+
+    const startDateObj = parsedBody.startDate
+      ? new Date(parsedBody.startDate)
+      : new Date(issue.created_at);
+    const endDateObj = parsedBody.endDate
+      ? new Date(parsedBody.endDate)
+      : issue.milestone?.due_on
+        ? new Date(issue.milestone.due_on)
+        : new Date(startDateObj.getTime() + 86_400_000);
+    const due = [startDateObj, endDateObj];
+
     const existing = existingByIssueId.get(issueIdStr);
 
     if (existing) {
@@ -543,74 +1091,174 @@ export async function syncGitHubIssuesForTopic(opts: {
           : openColId
         : existing.columnId;
 
+      const existingStartIso = existing.due?.[0]
+        ? new Date(existing.due[0]).toISOString()
+        : null;
+      const existingEndIso = existing.due?.[1]
+        ? new Date(existing.due[1]).toISOString()
+        : null;
+
+      const dueChanged =
+        (parsedBody.startDate &&
+          existingStartIso !== startDateObj.toISOString()) ||
+        ((parsedBody.endDate || issue.milestone?.due_on) &&
+          existingEndIso !== endDateObj.toISOString());
+
       const needsUpdate =
         existing.name !== issue.title ||
-        (existing.description || "") !== (issue.body || "") ||
+        (existing.description || "") !== parsedBody.description ||
         existing.completed !== isClosed ||
         existing.githubState !== issue.state ||
         existing.columnId !== targetColumnId ||
-        JSON.stringify(existing.labels) !== JSON.stringify(labels);
+        existing.priority !== priority ||
+        existing.githubMilestoneNumber !== milestoneNumber ||
+        existing.githubMilestoneTitle !== milestoneTitle ||
+        dueChanged ||
+        JSON.stringify(existing.labels) !== JSON.stringify(labels) ||
+        JSON.stringify(existing.githubAssignees || []) !==
+          JSON.stringify(ghAssignees);
 
-      if (needsUpdate) {
-        tasksToUpdate.push({
-          id: existing.id,
-          data: {
-            name: issue.title,
-            description: issue.body || "",
-            labels,
-            completed: isClosed,
-            githubState: issue.state,
-            githubIssueUrl: issue.html_url,
-            githubIssueNumber: issue.number,
-            githubRepoFullName: link.repoFullName,
-            columnId: targetColumnId,
-          },
+      const subtasksChanged =
+        parsedBody.subtasks.length > 0 &&
+        JSON.stringify(
+          existing.subtasks.map((s) => ({
+            title: s.title,
+            completed: s.completed,
+          }))
+        ) !== JSON.stringify(parsedBody.subtasks);
+
+      if (needsUpdate || subtasksChanged) {
+        updateOps.push(async () => {
+          if (needsUpdate) {
+            await db.task.update({
+              where: { id: existing.id },
+              data: {
+                name: issue.title,
+                description: parsedBody.description,
+                labels,
+                priority,
+                due: dueChanged ? due : existing.due,
+                completed: isClosed,
+                githubState: issue.state,
+                githubIssueUrl: issue.html_url,
+                githubIssueNumber: issue.number,
+                githubRepoFullName: link.repoFullName,
+                githubMilestoneNumber: milestoneNumber,
+                githubMilestoneTitle: milestoneTitle,
+                githubAssignees: ghAssignees,
+                columnId: targetColumnId,
+              },
+            });
+          }
+          if (subtasksChanged) {
+            await db.subtask.deleteMany({ where: { taskId: existing.id } });
+            await db.subtask.createMany({
+              data: parsedBody.subtasks.map((st, idx) => ({
+                taskId: existing.id,
+                title: st.title,
+                completed: st.completed,
+                position: idx,
+              })),
+            });
+          }
         });
+        updated += 1;
       }
     } else {
-      // On incremental syncs with includeClosed=false, skip brand-new issues that are already closed
       if (isClosed && !link.includeClosed) continue;
       const targetColumnId = isClosed ? doneColId : openColId;
       const pos = nextPosByCol.get(targetColumnId) ?? 0;
       nextPosByCol.set(targetColumnId, pos + 1);
 
-      tasksToCreate.push({
-        name: issue.title,
-        description: issue.body || "",
-        labels,
-        priority: inferPriorityFromLabels(labels),
-        attachments: [],
-        due: [now, tomorrow],
-        completed: isClosed,
-        position: pos,
-        reporterId: link.connectedById,
-        columnId: targetColumnId,
-        githubIssueId: issueIdStr,
-        githubIssueNumber: issue.number,
-        githubIssueUrl: issue.html_url,
-        githubState: issue.state,
-        githubRepoFullName: link.repoFullName,
+      createOps.push(async () => {
+        const newTask = await db.task.create({
+          data: {
+            name: issue.title,
+            description: parsedBody.description,
+            labels,
+            priority,
+            attachments: [],
+            due,
+            completed: isClosed,
+            position: pos,
+            reporterId: link.connectedById,
+            columnId: targetColumnId,
+            githubIssueId: issueIdStr,
+            githubIssueNumber: issue.number,
+            githubIssueUrl: issue.html_url,
+            githubState: issue.state,
+            githubRepoFullName: link.repoFullName,
+            githubMilestoneNumber: milestoneNumber,
+            githubMilestoneTitle: milestoneTitle,
+            githubAssignees: ghAssignees,
+            subtasks:
+              parsedBody.subtasks.length > 0
+                ? {
+                    create: parsedBody.subtasks.map((st, idx) => ({
+                      title: st.title,
+                      completed: st.completed,
+                      position: idx,
+                    })),
+                  }
+                : undefined,
+          },
+          select: { id: true },
+        });
+        taskIdByIssueNumber.set(issue.number, newTask.id);
+        existingCommentIdsByTask.set(newTask.id, new Set());
       });
+      created += 1;
     }
   }
 
-  // Batch insert all new issues in a single MongoDB call
-  if (tasksToCreate.length > 0) {
-    await db.task.createMany({ data: tasksToCreate });
+  for (let i = 0; i < createOps.length; i += 10) {
+    await Promise.all(createOps.slice(i, i + 10).map((fn) => fn()));
+  }
+  for (let i = 0; i < updateOps.length; i += 10) {
+    await Promise.all(updateOps.slice(i, i + 10).map((fn) => fn()));
   }
 
-  // Batch update modified issues concurrently in chunks of 10
-  for (let i = 0; i < tasksToUpdate.length; i += 10) {
-    const chunk = tasksToUpdate.slice(i, i + 10);
-    await Promise.all(
-      chunk.map((item) =>
-        db.task.update({ where: { id: item.id }, data: item.data })
-      )
-    );
+  if (repoComments.length > 0) {
+    const commentsToInsert: Array<{
+      taskId: string;
+      messageType: "text";
+      message: string;
+      githubCommentId: string;
+      githubAuthor: string | null;
+      userId: string;
+      createdAt: Date;
+    }> = [];
+
+    for (const c of repoComments) {
+      const issueNum = parseIssueNumberFromUrl(c.issue_url);
+      if (!issueNum) continue;
+      const taskId = taskIdByIssueNumber.get(issueNum);
+      if (!taskId) continue;
+
+      const cid = String(c.id);
+      const seen = existingCommentIdsByTask.get(taskId);
+      if (seen?.has(cid)) continue;
+
+      seen?.add(cid);
+      const ghLogin = c.user?.login || null;
+      const prefix = ghLogin ? `[@${ghLogin} on GitHub]\n` : "";
+      commentsToInsert.push({
+        taskId,
+        messageType: "text",
+        message: `${prefix}${(c.body || "").trim()}`,
+        githubCommentId: cid,
+        githubAuthor: ghLogin,
+        userId: link.connectedById,
+        createdAt: new Date(c.created_at),
+      });
+    }
+
+    if (commentsToInsert.length > 0) {
+      await db.comment.createMany({ data: commentsToInsert });
+      updated += commentsToInsert.length;
+    }
   }
 
-  const created = tasksToCreate.length;
-  const updated = tasksToUpdate.length;
   const totalSyncedCount = useIncremental
     ? existingTasks.length + created
     : issues.length;
@@ -627,13 +1275,14 @@ export async function syncGitHubIssuesForTopic(opts: {
     synced: true,
     created,
     updated,
-    totalIssues: issues.length,
+    totalIssues: totalSyncedCount,
     repoFullName: link.repoFullName,
   };
 }
 
 /**
- * Pushes a single Kanban task change back to GitHub if twoWaySync is enabled.
+ * Full two-way push of a Kanban task (title, description, subtasks checklist, start/end dates,
+ * priority, labels, milestone, GitHub assignees, and open/closed state) to GitHub.
  */
 export async function pushTaskChangeToGitHub(input: {
   taskId: string;
@@ -642,12 +1291,16 @@ export async function pushTaskChangeToGitHub(input: {
   description?: string | null;
   labels?: string[];
   completed?: boolean;
+  milestoneNumber?: number | null;
+  assignees?: string[];
+  syncBody?: boolean;
 }): Promise<void> {
   try {
     const task = await db.task.findUnique({
       where: { id: input.taskId },
       include: {
         column: { select: { id: true, topicId: true } },
+        subtasks: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
       },
     });
     if (!task?.githubIssueNumber || !task.column?.topicId) return;
@@ -655,13 +1308,23 @@ export async function pushTaskChangeToGitHub(input: {
     const link = await db.githubRepoLink.findUnique({
       where: { topicId: task.column.topicId },
     });
-    if (!link || !link.twoWaySync) return;
+    if (
+      !link ||
+      !link.twoWaySync ||
+      !link.installationId ||
+      link.installationId === "public"
+    ) {
+      return;
+    }
 
     let nextState: "open" | "closed" | undefined;
     if (typeof input.completed === "boolean") {
       nextState = input.completed ? "closed" : "open";
     } else if (input.targetColumnId && link.doneColumnId) {
-      if (input.targetColumnId === link.doneColumnId && task.githubState !== "closed") {
+      if (
+        input.targetColumnId === link.doneColumnId &&
+        task.githubState !== "closed"
+      ) {
         nextState = "closed";
       } else if (
         input.targetColumnId !== link.doneColumnId &&
@@ -671,15 +1334,41 @@ export async function pushTaskChangeToGitHub(input: {
       }
     }
 
+    const shouldSyncBody =
+      input.syncBody !== false &&
+      (input.description !== undefined ||
+        input.syncBody === true ||
+        input.title !== undefined);
+
+    const body = shouldSyncBody
+      ? composeGitHubIssueBody({
+          description:
+            input.description !== undefined
+              ? input.description
+              : task.description,
+          subtasks: task.subtasks.map((s) => ({
+            title: s.title,
+            completed: s.completed,
+          })),
+          due: task.due,
+          priority: task.priority,
+        })
+      : undefined;
+
     const ok = await updateGitHubIssue({
       installationId: link.installationId,
       owner: link.repoOwner,
       repo: link.repoName,
       issueNumber: task.githubIssueNumber,
-      title: input.title,
-      body: input.description,
-      labels: input.labels,
+      title: input.title ?? task.name,
+      body,
+      labels: input.labels ?? task.labels,
       state: nextState,
+      milestone:
+        input.milestoneNumber !== undefined
+          ? input.milestoneNumber
+          : undefined,
+      assignees: input.assignees !== undefined ? input.assignees : undefined,
     });
 
     if (ok && nextState) {

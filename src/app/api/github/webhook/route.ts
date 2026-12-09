@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Handle GitHub issue updates -> sync every linked topic for that repository
-  if (event === "issues") {
+  if (event === "issues" || event === "issue_comment") {
     const repoFullName = String(payload.repository?.full_name || "");
     if (!repoFullName) {
       return NextResponse.json({ ok: true, ignored: true });

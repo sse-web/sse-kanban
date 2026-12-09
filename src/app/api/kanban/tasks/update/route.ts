@@ -18,6 +18,9 @@ interface DataPayload {
     labels?: string[];
     attachments?: string[];
     completed?: boolean;
+    githubMilestoneNumber?: number | null;
+    githubMilestoneTitle?: string | null;
+    githubAssignees?: string[];
   };
 }
 
@@ -61,6 +64,15 @@ export async function PATCH(req: NextRequest) {
   }
   if (Array.isArray(data.attachments)) updateFields.attachments = data.attachments;
   if (typeof data.completed === "boolean") updateFields.completed = data.completed;
+  if (data.githubMilestoneNumber !== undefined) {
+    updateFields.githubMilestoneNumber = data.githubMilestoneNumber;
+    updateFields.githubMilestoneTitle = data.githubMilestoneTitle ?? null;
+  }
+  if (Array.isArray(data.githubAssignees)) {
+    updateFields.githubAssignees = Array.from(
+      new Set(data.githubAssignees.map((u) => String(u).trim()).filter(Boolean))
+    );
+  }
 
   if (targetColumnId && targetColumnId !== columnId) {
     await db.task.updateMany({
@@ -82,10 +94,17 @@ export async function PATCH(req: NextRequest) {
     const ghPayload = {
       taskId: task.id,
       targetColumnId: targetColumnId || task.columnId,
-      title: data.name,
-      description: data.description,
-      labels: data.labels,
+      title: task.name,
+      description: task.description,
+      labels: task.labels,
       completed: data.completed,
+      milestoneNumber:
+        data.githubMilestoneNumber !== undefined
+          ? data.githubMilestoneNumber
+          : undefined,
+      assignees:
+        data.githubAssignees !== undefined ? task.githubAssignees : undefined,
+      syncBody: true,
     };
     after(async () => {
       await pushTaskChangeToGitHub(ghPayload);

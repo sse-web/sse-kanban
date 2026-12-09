@@ -5,6 +5,18 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-09
+
+### Added
+- **Create Board & Topic Directly from a GitHub Repository Link**: Paste any `https://github.com/owner/repo` URL (or pick an authorized repo) right inside the Create Board modal on `/` or Create Topic modal on `/kanban/[boardId]` to auto-fill board details, link the repo, and import all issues immediately. Supports both GitHub App installations (full two-way sync) and public repo URLs (instant read-only import with 1-click upgrade).
+- **Full Two-Way GitHub Issue Feature Parity**:
+  - **Repository Labels & Tags**: Added `GET /api/kanban/[id]/github/metadata` to load real GitHub label hex colors and quick-pick chips inside the task drawer, plus inline creation of new labels synced straight to GitHub.
+  - **Start Date, End Date & Priority Sync**: Synced Start Date, End Date, and Priority cleanly inside a managed Markdown block in the GitHub issue body so schedule changes made in SSE Kanban show directly in GitHub and round-trip cleanly.
+  - **Two-Way Subtasks (`- [ ]` / `- [x]`)**: GitHub Markdown task lists import as real Kanban subtasks, and creating, toggling, or deleting subtasks pushes updated checkboxes back to the GitHub issue via Next.js `after()`.
+  - **Milestones & GitHub Assignees**: Added Milestone dropdown (auto-syncing due date) and GitHub collaborator Assignee chips inside the task Overview drawer, synced two-way with GitHub issues.
+  - **Two-Way Comments & New Issue Creation**: Creating a new task on a two-way synced board automatically opens a GitHub issue; comments posted in SSE Kanban push to GitHub issues and GitHub comments import back without duplicates (including `issue_comment` webhook support).
+- **Richer Task Cards**: Cards now display `GH #123` status badges, Milestone chips, label pills, and live subtask progress (`☑ done/total`).
+
 ## [2.4.0] - 2026-12-09
 
 ### Performance
