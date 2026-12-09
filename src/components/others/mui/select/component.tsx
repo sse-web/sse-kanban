@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect } from "react";
@@ -16,13 +17,16 @@ export default function MuiSelect({
 }: SelectProps) {
   useEffect(() => {
     if (!isOpen) return;
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         closeSelect();
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
+
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, closeSelect]);
 
@@ -58,9 +62,18 @@ export default function MuiSelect({
               selectedValue !== null &&
               selectedValue !== undefined &&
               selectedValue === opt.id;
+
+            const labelText =
+              typeof opt.label === "string"
+                ? opt.label
+                : typeof opt.label === "number" ||
+                    typeof opt.label === "bigint"
+                  ? String(opt.label)
+                  : "";
+
             const isDanger =
               String(opt.id).toLowerCase().includes("delete") ||
-              opt.label.toLowerCase().startsWith("delete");
+              labelText.toLowerCase().startsWith("delete");
 
             return (
               <li key={opt.id}>
@@ -77,6 +90,7 @@ export default function MuiSelect({
                   }`}
                 >
                   <span className="truncate">{opt.label}</span>
+
                   {isSelected && (
                     <Check className="h-3.5 w-3.5 shrink-0 text-[#00a76f]" />
                   )}
