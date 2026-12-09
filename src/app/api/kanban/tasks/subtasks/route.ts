@@ -1,10 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  resolveBoardAccess,
-  resolveBoardIdFromSubtask,
-  resolveBoardIdFromTask,
-} from "@/lib/board-access";
+import { canEditSubtask, canEditTask } from "@/lib/board-access";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -24,13 +20,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const boardId = await resolveBoardIdFromTask(taskId);
-  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
-  if (!access?.canEdit) {
+  const [allowed, position] = await Promise.all([
+    canEditTask(taskId, session.user),
+    db.subtask.count({ where: { taskId } }),
+  ]);
+  if (!allowed) {
     return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
 
-  const position = await db.subtask.count({ where: { taskId } });
   const subtask = await db.subtask.create({
     data: { taskId, title, completed: false, position },
   });
@@ -50,9 +47,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ message: "subtaskId is required" }, { status: 400 });
   }
 
-  const boardId = await resolveBoardIdFromSubtask(subtaskId);
-  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
-  if (!access?.canEdit) {
+  if (!(await canEditSubtask(subtaskId, session.user))) {
     return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
 
@@ -81,9 +76,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ message: "subtaskId is required" }, { status: 400 });
   }
 
-  const boardId = await resolveBoardIdFromSubtask(subtaskId);
-  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
-  if (!access?.canEdit) {
+  if (!(await canEditSubtask(subtaskId, session.user))) {
     return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
 

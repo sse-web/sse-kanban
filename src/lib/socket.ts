@@ -9,6 +9,11 @@ export interface SocketAuthMeta {
   image?: string | null;
 }
 
+export interface KanbanMutationOptions {
+  topicId?: string | null;
+  entity?: unknown;
+}
+
 let socket: Socket | null = null;
 let currentAuthKey = "";
 let activeTopicId: string | null = null;
@@ -71,8 +76,20 @@ export function getSocket(auth?: SocketAuthMeta): Socket {
   return socket;
 }
 
-export function emitKanbanMutation(action: string, topicId?: string | null) {
-  const targetTopic = topicId || activeTopicId;
+export function emitKanbanMutation(
+  action: string,
+  topicIdOrOpts?: string | null | KanbanMutationOptions
+) {
+  const opts: KanbanMutationOptions =
+    typeof topicIdOrOpts === "string" || topicIdOrOpts == null
+      ? { topicId: topicIdOrOpts }
+      : topicIdOrOpts;
+
+  const targetTopic = opts.topicId || activeTopicId;
   if (!targetTopic || !socket || !socket.connected) return;
-  socket.emit("kanban:mutate", { topicId: targetTopic, action });
+  socket.emit("kanban:mutate", {
+    topicId: targetTopic,
+    action,
+    ...(opts.entity !== undefined ? { entity: opts.entity } : {}),
+  });
 }

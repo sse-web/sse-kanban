@@ -1,10 +1,10 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { resolveBoardAccess, resolveBoardIdFromTask } from "@/lib/board-access";
+import { canEditTask } from "@/lib/board-access";
 import { pushTaskChangeToGitHub } from "@/lib/github-app";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import type { Priority, Prisma } from "@prisma/client";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 interface DataPayload {
   taskId: string;
@@ -34,10 +34,12 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
   }
 
-  const boardId = await resolveBoardIdFromTask(taskId);
-  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
-  if (!access?.canEdit) {
-    return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
+  const allowed = await canEditTask(taskId, session.user);
+  if (!allowed) {
+    return NextResponse.json(
+      { message: "Forbidden: read-only access" },
+      { status: 403 }
+    );
   }
 
   const updateFields: Prisma.TaskUncheckedUpdateInput = {};
@@ -77,13 +79,16 @@ export async function PATCH(req: NextRequest) {
   });
 
   if (task.githubIssueNumber) {
-    await pushTaskChangeToGitHub({
+    const ghPayload = {
       taskId: task.id,
       targetColumnId: targetColumnId || task.columnId,
       title: data.name,
       description: data.description,
       labels: data.labels,
       completed: data.completed,
+    };
+    after(async () => {
+      await pushTaskChangeToGitHub(ghPayload);
     });
   }
 

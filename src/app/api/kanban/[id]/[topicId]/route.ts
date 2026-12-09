@@ -13,60 +13,63 @@ export async function GET(
 ) {
   const { id: boardId, topicId } = await params;
   const session = await getServerSession(req);
-  const access = await resolveBoardAccess(boardId, session?.user ?? null);
-
-  if (!access) {
-    return NextResponse.json({ message: "Board not found" }, { status: 404 });
-  }
-
-  if (!access.canView) {
-    if (!session?.user) {
-      return NextResponse.json(
-        { message: "Sign in required to view this private board." },
-        { status: 401 }
-      );
-    }
-    return NextResponse.json(
-      { message: "You are not invited to this private board." },
-      { status: 403 }
-    );
-  }
 
   try {
-    const topic = await db.topic.findFirst({
-      where: { boardId, id: topicId },
-      omit: { userId: true, boardId: true },
-      include: {
-        user: { omit: SAFE_USER_OMIT },
-        githubLink: {
-          select: {
-            id: true,
-            installationId: true,
-            repoOwner: true,
-            repoName: true,
-            repoFullName: true,
-            openColumnId: true,
-            doneColumnId: true,
-            autoSync: true,
-            includeClosed: true,
-            twoWaySync: true,
-            lastSyncedAt: true,
-            lastSyncCount: true,
+    // Run access check and topic query concurrently to cut board load latency in half
+    const [access, topic] = await Promise.all([
+      resolveBoardAccess(boardId, session?.user ?? null),
+      db.topic.findFirst({
+        where: { boardId, id: topicId },
+        omit: { userId: true, boardId: true },
+        include: {
+          user: { omit: SAFE_USER_OMIT },
+          githubLink: {
+            select: {
+              id: true,
+              installationId: true,
+              repoOwner: true,
+              repoName: true,
+              repoFullName: true,
+              openColumnId: true,
+              doneColumnId: true,
+              autoSync: true,
+              includeClosed: true,
+              twoWaySync: true,
+              lastSyncedAt: true,
+              lastSyncCount: true,
+            },
           },
-        },
-        columns: {
-          orderBy: { position: "asc" },
-          omit: { topicId: true },
-          include: {
-            tasks: {
-              orderBy: { position: "asc" },
-              omit: TASK_OMIT,
-              include: TASK_INCLUDE,
+          columns: {
+            orderBy: { position: "asc" },
+            omit: { topicId: true },
+            include: {
+              tasks: {
+                orderBy: { position: "asc" },
+                omit: TASK_OMIT,
+                include: TASK_INCLUDE,
+              },
             },
           },
         },
-      },
-    });
+      }),
+    ]);
+
+    if (!access) {
+      return NextResponse.json({ message: "Board not found" }, { status: 404 });
+    }
+
+    if (!access.canView) {
+      if (!session?.user) {
+        return NextResponse.json(
+          { message: "Sign in required to view this private board." },
+          { status: 401 }
+        );
+      }
+      return NextResponse.json(
+        { message: "You are not invited to this private board." },
+        { status: 403 }
+      );
+    }
 
     if (!topic) {
       return NextResponse.json({ message: "Topic not found" }, { status: 404 });

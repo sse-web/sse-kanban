@@ -3,7 +3,7 @@ import type { DragUpdate, DropResult } from "@hello-pangea/dnd";
 import { persistColumns } from "@/store/slice/kanban";
 import type { AppDispatch } from "@/store";
 import type { Socket } from "socket.io-client";
-import type { IKanbanTopic } from "@/types";
+import type { IKanbanMoveDelta, IKanbanTopic } from "@/types";
 
 interface UseKanbanDnDProps {
   topicId: string;
@@ -21,14 +21,18 @@ export function useKanbanDnD({
   dispatch,
 }: UseKanbanDnDProps) {
   const isDraggingRef = useRef(false);
-  const previewRef = useRef(currentTopic?.columns);
   const lastEmitAtRef = useRef(0);
   const seqRef = useRef(0);
+  const lastPreviewPosRef = useRef<{
+    droppableId: string;
+    index: number;
+  } | null>(null);
 
   useEffect(() => {
     const releaseIfDragging = () => {
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
+        lastPreviewPosRef.current = null;
         socket.emit("kanban:sync-lock", { topicId, isLocked: false });
       }
     };
@@ -47,36 +51,54 @@ export function useKanbanDnD({
   const onDragStart = () => {
     isDraggingRef.current = true;
     seqRef.current = 0;
+    lastPreviewPosRef.current = null;
     socket.emit("kanban:sync-lock", { topicId, isLocked: true });
   };
 
   const onDragUpdate = (result: DragUpdate) => {
     const { destination, source, type } = result;
     if (!destination) return;
+    if (type !== "column" && type !== "task") return;
 
     const now = Date.now();
     if (now - lastEmitAtRef.current < PREVIEW_THROTTLE_MS) return;
-    lastEmitAtRef.current = now;
 
-    const columns = structuredClone(currentTopic?.columns || []);
-    if (type === "column") {
-      const [moved] = columns.splice(source.index, 1);
-      columns.splice(destination.index, 0, moved);
-    } else if (type === "task") {
-      const sourceCol = columns.find((c: any) => c.id === source.droppableId);
-      const destCol = columns.find((c: any) => c.id === destination.droppableId);
-      if (!sourceCol || !destCol) return;
-      const [task] = sourceCol.tasks.splice(source.index, 1);
-      destCol.tasks.splice(destination.index, 0, task);
+    const prevPos = lastPreviewPosRef.current || {
+      droppableId: source.droppableId,
+      index: source.index,
+    };
+
+    if (
+      prevPos.droppableId === destination.droppableId &&
+      prevPos.index === destination.index
+    ) {
+      return;
     }
 
-    previewRef.current = columns;
+    lastEmitAtRef.current = now;
+    lastPreviewPosRef.current = {
+      droppableId: destination.droppableId,
+      index: destination.index,
+    };
+
+    // Emit ~120-byte delta instead of cloning & serializing the entire board
+    const delta: IKanbanMoveDelta = {
+      type,
+      sourceDroppableId: prevPos.droppableId,
+      destDroppableId: destination.droppableId,
+      sourceIndex: prevPos.index,
+      destIndex: destination.index,
+    };
+
     seqRef.current += 1;
-    socket.emit("kanban:preview", { topicId, columns, seq: seqRef.current });
+    socket.emit("kanban:preview", { topicId, delta, seq: seqRef.current });
   };
 
   const onDragEnd = (result: DropResult) => {
     isDraggingRef.current = false;
+    const prevPos = lastPreviewPosRef.current;
+    lastPreviewPosRef.current = null;
+
     const { destination, source, type } = result;
 
     if (
@@ -84,7 +106,24 @@ export function useKanbanDnD({
       (destination.droppableId === source.droppableId &&
         destination.index === source.index)
     ) {
-      socket.emit("kanban:sync-lock", { topicId, isLocked: false });
+      // If remote clients received a preview step before drag cancelled, revert them cleanly
+      if (
+        prevPos &&
+        (type === "column" || type === "task") &&
+        (prevPos.droppableId !== source.droppableId ||
+          prevPos.index !== source.index)
+      ) {
+        const revertDelta: IKanbanMoveDelta = {
+          type,
+          sourceDroppableId: prevPos.droppableId,
+          destDroppableId: source.droppableId,
+          sourceIndex: prevPos.index,
+          destIndex: source.index,
+        };
+        socket.emit("kanban:commit", { topicId, delta: revertDelta });
+      } else {
+        socket.emit("kanban:sync-lock", { topicId, isLocked: false });
+      }
       return;
     }
 
@@ -95,20 +134,32 @@ export function useKanbanDnD({
       const [moved] = reorderedColumns.splice(source.index, 1);
       reorderedColumns.splice(destination.index, 0, moved);
 
-      const reordered = reorderedColumns.map((col: any, index) => ({
+      const reordered = reorderedColumns.map((col, index) => ({
         ...col,
         position: index,
       }));
       dispatch(persistColumns(reordered));
-      socket.emit("kanban:commit", { topicId, columns: reordered });
+
+      const commitFrom = prevPos || {
+        droppableId: source.droppableId,
+        index: source.index,
+      };
+      const delta: IKanbanMoveDelta = {
+        type: "column",
+        sourceDroppableId: commitFrom.droppableId,
+        destDroppableId: destination.droppableId,
+        sourceIndex: commitFrom.index,
+        destIndex: destination.index,
+      };
+      socket.emit("kanban:commit", { topicId, delta });
       return;
     }
 
     const sourceColumnIndex = columns.findIndex(
-      (c: any) => c.id === source.droppableId
+      (c) => c.id === source.droppableId
     );
     const destColumnIndex = columns.findIndex(
-      (c: any) => c.id === destination.droppableId
+      (c) => c.id === destination.droppableId
     );
     if (sourceColumnIndex === -1 || destColumnIndex === -1) {
       socket.emit("kanban:sync-lock", { topicId, isLocked: false });
@@ -124,26 +175,50 @@ export function useKanbanDnD({
         : Array.from(destColumn.tasks);
 
     const [movedTask] = sourceTasks.splice(source.index, 1);
-    destTasks.splice(destination.index, 0, movedTask);
+    if (!movedTask) {
+      socket.emit("kanban:sync-lock", { topicId, isLocked: false });
+      return;
+    }
+    destTasks.splice(destination.index, 0, {
+      ...movedTask,
+      columnId: destColumn.id,
+    });
 
-    const updatedColumns = columns.map((col: any) => {
+    const updatedColumns = columns.map((col) => {
       if (col.id === sourceColumn.id) {
         return {
           ...col,
-          tasks: sourceTasks.map((t: any, i) => ({ ...t, position: i })),
+          tasks: sourceTasks.map((t, i) => ({ ...t, position: i })),
         };
       }
       if (col.id === destColumn.id) {
         return {
           ...col,
-          tasks: destTasks.map((t: any, i) => ({ ...t, position: i })),
+          tasks: destTasks.map((t, i) => ({ ...t, position: i })),
         };
       }
       return col;
     });
 
-    dispatch(persistColumns(updatedColumns));
-    socket.emit("kanban:commit", { topicId, columns: updatedColumns });
+    dispatch(
+      persistColumns(updatedColumns, {
+        movedTaskId: movedTask.id,
+        destColumnId: destColumn.id,
+      })
+    );
+
+    const commitFrom = prevPos || {
+      droppableId: source.droppableId,
+      index: source.index,
+    };
+    const delta: IKanbanMoveDelta = {
+      type: "task",
+      sourceDroppableId: commitFrom.droppableId,
+      destDroppableId: destination.droppableId,
+      sourceIndex: commitFrom.index,
+      destIndex: destination.index,
+    };
+    socket.emit("kanban:commit", { topicId, delta });
   };
 
   return { onDragStart, onDragUpdate, onDragEnd };

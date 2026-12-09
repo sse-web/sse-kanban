@@ -1,6 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { resolveBoardAccess, resolveBoardIdFromTask } from "@/lib/board-access";
+import { canEditTask } from "@/lib/board-access";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -31,15 +31,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ message: "taskId is required" }, { status: 400 });
   }
 
-  const boardId = await resolveBoardIdFromTask(taskId);
-  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
-  if (!access?.canEdit) {
+  const [allowed, existingLike] = await Promise.all([
+    canEditTask(taskId, session.user),
+    db.taskLike.findFirst({
+      where: { taskId, userId: session.user.id },
+    }),
+  ]);
+  if (!allowed) {
     return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
-
-  const existingLike = await db.taskLike.findFirst({
-    where: { taskId, userId: session.user.id },
-  });
 
   let liked = false;
   if (existingLike) {

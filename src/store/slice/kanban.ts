@@ -14,6 +14,7 @@ import type {
   IKanbanAccess,
   IKanbanAccessError,
   IKanbanGitHubLink,
+  IKanbanMoveDelta,
 } from "../../types";
 import { sort } from "../../utils/sort";
 import type { Priority } from "@prisma/client";
@@ -169,6 +170,9 @@ const slice = createSlice({
     createColumnSuccess(state, action: PayloadAction<IKanbanColumn>) {
       state.isLoading = false;
       if (state.currentTopic) {
+        if (state.currentTopic.columns.some((c) => c.id === action.payload.id)) {
+          return;
+        }
         state.currentTopic.columns.push({
           ...action.payload,
           position: state.currentTopic.columns.length,
@@ -232,6 +236,7 @@ const slice = createSlice({
         (c) => c.id === action.payload.columnId
       );
       if (!column) return;
+      if (column.tasks.some((t) => t.id === action.payload.card.id)) return;
       column.tasks.unshift(action.payload.card);
       column.tasks = normalizeTasks(column.tasks);
     },
@@ -293,13 +298,15 @@ const slice = createSlice({
     ) {
       const { taskId, subtask } = action.payload;
       if (state.currentTask && state.currentTask.id === taskId) {
-        state.currentTask.subtasks = [
-          ...(state.currentTask.subtasks || []),
-          subtask,
-        ];
+        if (!(state.currentTask.subtasks || []).some((s) => s.id === subtask.id)) {
+          state.currentTask.subtasks = [
+            ...(state.currentTask.subtasks || []),
+            subtask,
+          ];
+        }
       }
       const inTopic = findTaskInTopic(state.currentTopic, taskId);
-      if (inTopic) {
+      if (inTopic && !(inTopic.subtasks || []).some((s) => s.id === subtask.id)) {
         inTopic.subtasks = [...(inTopic.subtasks || []), subtask];
       }
     },
@@ -372,6 +379,53 @@ const slice = createSlice({
       }
     },
 
+    applyMoveDelta(state, action: PayloadAction<IKanbanMoveDelta>) {
+      if (!state.currentTopic) return;
+      const { type, sourceDroppableId, destDroppableId, sourceIndex, destIndex } =
+        action.payload;
+      const cols = state.currentTopic.columns;
+
+      if (type === "column") {
+        if (
+          sourceIndex < 0 ||
+          sourceIndex >= cols.length ||
+          destIndex < 0 ||
+          destIndex >= cols.length
+        ) {
+          return;
+        }
+        const [moved] = cols.splice(sourceIndex, 1);
+        cols.splice(destIndex, 0, moved);
+        cols.forEach((c, idx) => {
+          c.position = idx;
+        });
+        return;
+      }
+
+      const sourceCol = cols.find((c) => c.id === sourceDroppableId);
+      const destCol = cols.find((c) => c.id === destDroppableId);
+      if (!sourceCol || !destCol) return;
+      if (sourceIndex < 0 || sourceIndex >= sourceCol.tasks.length) return;
+
+      const [movedTask] = sourceCol.tasks.splice(sourceIndex, 1);
+      if (!movedTask) return;
+      movedTask.columnId = destCol.id;
+      const clampedDest = Math.max(0, Math.min(destIndex, destCol.tasks.length));
+      destCol.tasks.splice(clampedDest, 0, movedTask);
+
+      sourceCol.tasks.forEach((t, idx) => {
+        t.position = idx;
+      });
+      if (destCol.id !== sourceCol.id) {
+        destCol.tasks.forEach((t, idx) => {
+          t.position = idx;
+        });
+      }
+      if (state.currentTask && state.currentTask.id === movedTask.id) {
+        state.currentTask.columnId = destCol.id;
+      }
+    },
+
     setTask(state, action: PayloadAction<string | null>) {
       const taskId = action.payload;
       if (!taskId) {
@@ -387,13 +441,15 @@ const slice = createSlice({
     ) {
       const { taskId, comment } = action.payload;
       if (state.currentTask && state.currentTask.id === taskId) {
-        state.currentTask.comments = [
-          ...(state.currentTask.comments || []),
-          comment,
-        ];
+        if (!(state.currentTask.comments || []).some((c) => c.id === comment.id)) {
+          state.currentTask.comments = [
+            ...(state.currentTask.comments || []),
+            comment,
+          ];
+        }
       }
       const inTopic = findTaskInTopic(state.currentTopic, taskId);
-      if (inTopic) {
+      if (inTopic && !(inTopic.comments || []).some((c) => c.id === comment.id)) {
         inTopic.comments = [...(inTopic.comments || []), comment];
       }
     },
@@ -402,7 +458,7 @@ const slice = createSlice({
 
 export default slice.reducer;
 export const { actions } = slice;
-export const { previewColumns } = slice.actions;
+export const { previewColumns, applyMoveDelta } = slice.actions;
 
 // ==============================================================================
 // THUNKS
@@ -470,7 +526,7 @@ export function createColumn(topicId: string, name: string) {
         { topicId, title: name }
       );
       dispatch(actions.createColumnSuccess(res.data.column));
-      emitKanbanMutation("column:create", topicId);
+      emitKanbanMutation("column:create", { topicId, entity: res.data.column });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -491,7 +547,7 @@ export function updateColumn({
         { columnId, title }
       );
       dispatch(actions.updateColumnSuccess(res.data.column));
-      emitKanbanMutation("column:update");
+      emitKanbanMutation("column:update", { entity: res.data.column });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -504,7 +560,7 @@ export function clearColumn(columnId: string) {
     try {
       await axios.post("/api/kanban/columns/clear", { columnId });
       dispatch(actions.clearColumn(columnId));
-      emitKanbanMutation("column:clear");
+      emitKanbanMutation("column:clear", { entity: { columnId } });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -517,7 +573,7 @@ export function deleteColumn(columnId: string) {
     try {
       await axios.post("/api/kanban/columns/delete", { columnId });
       dispatch(actions.deleteColumnSuccess({ columnId }));
-      emitKanbanMutation("column:delete");
+      emitKanbanMutation("column:delete", { entity: { columnId } });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -526,7 +582,11 @@ export function deleteColumn(columnId: string) {
 
 export function persistColumns(
   columns: IKanbanColumn[],
-  options?: { remote?: boolean }
+  options?: {
+    remote?: boolean;
+    movedTaskId?: string | null;
+    destColumnId?: string | null;
+  }
 ) {
   return async (dispatch: Dispatch, getState: () => any) => {
     const prevColumns = getState().kanban.currentTopic?.columns ?? [];
@@ -534,7 +594,17 @@ export function persistColumns(
     if (options?.remote) return;
 
     try {
-      await axios.post("/api/kanban/reorder", columns);
+      // Send only column/task IDs instead of full task objects & attachments
+      const slimPayload = {
+        columns: columns.map((col, idx) => ({
+          id: col.id,
+          position: idx,
+          taskIds: (col.tasks || []).map((t) => t.id),
+        })),
+        movedTaskId: options?.movedTaskId ?? null,
+        destColumnId: options?.destColumnId ?? null,
+      };
+      await axios.post("/api/kanban/reorder", slimPayload);
     } catch (error) {
       dispatch(actions.persistColumns(prevColumns));
       dispatch(actions.hasError(error as Error));
@@ -552,7 +622,7 @@ export function addTask({ name, columnId }: { name: string; columnId: string }) 
         { columnId, name: name.trim() }
       );
       dispatch(actions.addTask({ columnId, card: res.data.task }));
-      emitKanbanMutation("task:create");
+      emitKanbanMutation("task:create", { entity: { columnId, card: res.data.task } });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -572,7 +642,9 @@ export function duplicateTask(taskId: string) {
           card: res.data.task,
         })
       );
-      emitKanbanMutation("task:create");
+      emitKanbanMutation("task:create", {
+        entity: { columnId: res.data.task.columnId, card: res.data.task },
+      });
       return res.data.task;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
@@ -593,7 +665,7 @@ export function deleteTask({
     try {
       await axios.post("/api/kanban/tasks/delete", { columnId, taskId });
       dispatch(actions.deleteTask({ columnId, taskId }));
-      emitKanbanMutation("task:delete");
+      emitKanbanMutation("task:delete", { entity: { columnId, taskId } });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -638,7 +710,7 @@ export function createComment({
         { taskId, message }
       );
       dispatch(actions.addComment({ taskId, comment: res.data.comments }));
-      emitKanbanMutation("comment:create");
+      emitKanbanMutation("comment:create", { entity: { taskId, comment: res.data.comments } });
     } catch (error) {
       dispatch(actions.hasError(error as Error));
     }
@@ -671,7 +743,7 @@ export function updateTask({
         { taskId, columnId, targetColumnId, data }
       );
       dispatch(actions.updateTask(res.data.task));
-      emitKanbanMutation("task:update");
+      emitKanbanMutation("task:update", { entity: res.data.task });
     } catch (error: any) {
       dispatch(actions.hasError(error?.message || "Update failed"));
     }
@@ -691,7 +763,7 @@ export function toggleTaskLike(taskId: string) {
           likeCount: res.data.likeCount,
         })
       );
-      emitKanbanMutation("task:like");
+      emitKanbanMutation("task:like", { entity: { taskId, likeCount: res.data.likeCount } });
       return res.data;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
@@ -716,7 +788,7 @@ export function toggleTaskAssignee({
       if (res.data.task) {
         dispatch(actions.updateTask(res.data.task));
       }
-      emitKanbanMutation("task:assignee");
+      emitKanbanMutation("task:update", { entity: res.data.task });
       return res.data;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
@@ -740,7 +812,7 @@ export function createSubtask({
         { taskId, title: title.trim() }
       );
       dispatch(actions.addSubtaskSuccess({ taskId, subtask: res.data.subtask }));
-      emitKanbanMutation("task:subtask");
+      emitKanbanMutation("subtask:create", { entity: { taskId, subtask: res.data.subtask } });
       return res.data.subtask;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
@@ -767,7 +839,7 @@ export function toggleSubtask({
       dispatch(
         actions.updateSubtaskSuccess({ taskId, subtask: res.data.subtask })
       );
-      emitKanbanMutation("task:subtask");
+      emitKanbanMutation("subtask:update", { entity: { taskId, subtask: res.data.subtask } });
       return res.data.subtask;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
@@ -789,7 +861,7 @@ export function deleteSubtask({
         `/api/kanban/tasks/subtasks?subtaskId=${encodeURIComponent(subtaskId)}`
       );
       dispatch(actions.deleteSubtaskSuccess({ taskId, subtaskId }));
-      emitKanbanMutation("task:subtask");
+      emitKanbanMutation("subtask:delete", { entity: { taskId, subtaskId } });
       return true;
     } catch (error) {
       dispatch(actions.hasError(error as Error));

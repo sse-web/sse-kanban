@@ -3,12 +3,13 @@ import { getSocket, setActiveSocketTopic } from "@/lib/socket";
 import { getUserSession } from "@/context/session";
 import { useDispatch, useSelector } from "@/store";
 import {
-  getBoard,
+  actions as kanbanActions,
+  applyMoveDelta,
   persistColumns,
   previewColumns,
   setTopic,
 } from "@/store/slice/kanban";
-import type { IKanbanColumn } from "@/types";
+import type { IKanbanColumn, IKanbanMoveDelta } from "@/types";
 
 export function useKanbanData(boardId: string, topicId: string) {
   const dispatch = useDispatch();
@@ -16,6 +17,7 @@ export function useKanbanData(boardId: string, topicId: string) {
   const [remoteLocked, setRemoteLocked] = useState(false);
   const lastPreviewSeqRef = useRef(0);
   const autoSyncedTopicRef = useRef<string | null>(null);
+  const hasConnectedOnceRef = useRef(false);
 
   const socket = useMemo(
     () =>
@@ -32,10 +34,10 @@ export function useKanbanData(boardId: string, topicId: string) {
     (state) => state.kanban
   );
 
+  // Single request loads topic + board access metadata + GitHub link (no duplicate getBoard fetch)
   useEffect(() => {
     if (boardId && topicId) {
       autoSyncedTopicRef.current = null;
-      dispatch(getBoard(boardId));
       dispatch(setTopic(boardId, topicId));
     }
   }, [dispatch, boardId, topicId]);
@@ -82,41 +84,147 @@ export function useKanbanData(boardId: string, topicId: string) {
       });
     };
 
-    if (socket.connected) joinRoom();
+    if (socket.connected) {
+      hasConnectedOnceRef.current = true;
+      joinRoom();
+    }
 
     const onConnect = () => {
       joinRoom();
-      if (boardId && topicId) dispatch(setTopic(boardId, topicId));
+      // Only refetch on reconnects (initial load already fetched via setTopic above)
+      if (hasConnectedOnceRef.current && boardId && topicId) {
+        dispatch(setTopic(boardId, topicId));
+      }
+      hasConnectedOnceRef.current = true;
     };
 
     const onDisconnect = () => setRemoteLocked(false);
 
     const onPreview = (
-      payload: IKanbanColumn[] | { columns?: IKanbanColumn[]; seq?: number }
+      payload:
+        | IKanbanColumn[]
+        | { delta?: IKanbanMoveDelta; columns?: IKanbanColumn[]; seq?: number }
     ) => {
-      const cols = Array.isArray(payload) ? payload : payload?.columns;
       const seq = Array.isArray(payload) ? Date.now() : payload?.seq ?? Date.now();
-      if (!Array.isArray(cols)) return;
       if (seq < lastPreviewSeqRef.current) return;
       lastPreviewSeqRef.current = seq;
-      dispatch(previewColumns(cols));
+
+      if (!Array.isArray(payload) && payload?.delta) {
+        dispatch(applyMoveDelta(payload.delta));
+        return;
+      }
+      const cols = Array.isArray(payload) ? payload : payload?.columns;
+      if (Array.isArray(cols)) {
+        dispatch(previewColumns(cols));
+      }
     };
 
-    const onCommit = (payload: IKanbanColumn[] | { columns?: IKanbanColumn[] }) => {
-      const cols = Array.isArray(payload) ? payload : payload?.columns;
-      if (!Array.isArray(cols)) return;
+    const onCommit = (
+      payload:
+        | IKanbanColumn[]
+        | { delta?: IKanbanMoveDelta; columns?: IKanbanColumn[] }
+    ) => {
       lastPreviewSeqRef.current = 0;
-      dispatch(persistColumns(cols, { remote: true }));
+      if (!Array.isArray(payload) && payload?.delta) {
+        dispatch(applyMoveDelta(payload.delta));
+        return;
+      }
+      const cols = Array.isArray(payload) ? payload : payload?.columns;
+      if (Array.isArray(cols)) {
+        dispatch(persistColumns(cols, { remote: true }));
+      }
     };
 
     const onSyncLock = (data: { isLocked: boolean }) => {
       setRemoteLocked(Boolean(data?.isLocked));
     };
 
-    const onRemoteRefresh = (data: { topicId?: string }) => {
-      if (!data?.topicId || data.topicId === topicId) {
-        dispatch(setTopic(boardId, topicId));
+    // Patch Redux directly in memory when an entity payload is present (0 extra HTTP requests)
+    const onRemoteRefresh = (data: {
+      topicId?: string;
+      action?: string;
+      entity?: any;
+    }) => {
+      if (data?.topicId && data.topicId !== topicId) return;
+
+      const { action, entity } = data || {};
+      if (entity !== undefined) {
+        switch (action) {
+          case "column:create":
+            dispatch(kanbanActions.createColumnSuccess(entity));
+            return;
+          case "column:update":
+            dispatch(kanbanActions.updateColumnSuccess(entity));
+            return;
+          case "column:clear":
+            if (entity?.columnId) {
+              dispatch(kanbanActions.clearColumn(entity.columnId));
+              return;
+            }
+            break;
+          case "column:delete":
+            if (entity?.columnId) {
+              dispatch(
+                kanbanActions.deleteColumnSuccess({ columnId: entity.columnId })
+              );
+              return;
+            }
+            break;
+          case "task:create":
+            if (entity?.columnId && entity?.card) {
+              dispatch(kanbanActions.addTask(entity));
+              return;
+            }
+            break;
+          case "task:update":
+            if (entity?.id) {
+              dispatch(kanbanActions.updateTask(entity));
+              return;
+            }
+            break;
+          case "task:delete":
+            if (entity?.columnId && entity?.taskId) {
+              dispatch(kanbanActions.deleteTask(entity));
+              return;
+            }
+            break;
+          case "task:like":
+            if (entity?.taskId && typeof entity?.likeCount === "number") {
+              dispatch(kanbanActions.updateTaskLikeCount(entity));
+              return;
+            }
+            break;
+          case "comment:create":
+            if (entity?.taskId && entity?.comment) {
+              dispatch(kanbanActions.addComment(entity));
+              return;
+            }
+            break;
+          case "subtask:create":
+            if (entity?.taskId && entity?.subtask) {
+              dispatch(kanbanActions.addSubtaskSuccess(entity));
+              return;
+            }
+            break;
+          case "subtask:update":
+            if (entity?.taskId && entity?.subtask) {
+              dispatch(kanbanActions.updateSubtaskSuccess(entity));
+              return;
+            }
+            break;
+          case "subtask:delete":
+            if (entity?.taskId && entity?.subtaskId) {
+              dispatch(kanbanActions.deleteSubtaskSuccess(entity));
+              return;
+            }
+            break;
+          default:
+            break;
+        }
       }
+
+      // Fallback for bulk actions like github:sync or board:update
+      dispatch(setTopic(boardId, topicId));
     };
 
     socket.on("connect", onConnect);

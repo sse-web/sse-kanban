@@ -1,6 +1,6 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { resolveBoardAccess, resolveBoardIdFromTask } from "@/lib/board-access";
+import { canEditTask } from "@/lib/board-access";
 import { TASK_INCLUDE, TASK_OMIT } from "@/lib/kanban-queries";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -18,15 +18,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const boardId = await resolveBoardIdFromTask(taskId);
-  const access = boardId ? await resolveBoardAccess(boardId, session.user) : null;
-  if (!access?.canEdit) {
+  const [allowed, existing] = await Promise.all([
+    canEditTask(taskId, session.user),
+    db.taskAssignee.findFirst({ where: { taskId, userId } }),
+  ]);
+  if (!allowed) {
     return NextResponse.json({ message: "Forbidden: read-only access" }, { status: 403 });
   }
-
-  const existing = await db.taskAssignee.findFirst({
-    where: { taskId, userId },
-  });
 
   let assigned = false;
   if (existing) {

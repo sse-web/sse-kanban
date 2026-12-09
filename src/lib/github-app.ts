@@ -266,13 +266,15 @@ export async function fetchRepositoryIssues(input: {
   owner: string;
   repo: string;
   state: "open" | "all";
+  since?: string;
 }): Promise<GitHubIssueItem[]> {
   const token = await getInstallationAccessToken(input.installationId);
+  const sinceParam = input.since ? `&since=${encodeURIComponent(input.since)}` : "";
   const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(
     input.owner
   )}/${encodeURIComponent(input.repo)}/issues?state=${
     input.state
-  }&per_page=100&sort=updated&direction=desc`;
+  }&per_page=100&sort=updated&direction=desc${sinceParam}`;
 
   const res = await fetch(url, {
     method: "GET",
@@ -441,30 +443,44 @@ export async function syncGitHubIssuesForTopic(opts: {
     columns.find((c) => /done|closed|complete/i.test(c.title))?.id ||
     columns[columns.length - 1].id;
 
-  const issues = await fetchRepositoryIssues({
-    installationId: link.installationId,
-    owner: link.repoOwner,
-    repo: link.repoName,
-    state: link.includeClosed ? "all" : "open",
-  });
-
   const columnIds = columns.map((c) => c.id);
-  const existingTasks = await db.task.findMany({
-    where: {
-      columnId: { in: columnIds },
-      githubIssueId: { not: null },
-    },
-    select: {
-      id: true,
-      columnId: true,
-      githubIssueId: true,
-      name: true,
-      description: true,
-      labels: true,
-      completed: true,
-      githubState: true,
-    },
-  });
+  const useIncremental = Boolean(!opts.force && link.lastSyncedAt);
+  // Look back 2 minutes from lastSyncedAt to avoid clock-skew gaps on incremental syncs
+  const sinceIso =
+    useIncremental && link.lastSyncedAt
+      ? new Date(link.lastSyncedAt.getTime() - 120_000).toISOString()
+      : undefined;
+
+  // Run GitHub fetch + existing task lookup + column counts concurrently
+  const [issues, existingTasks, openColCount, doneColCount] = await Promise.all([
+    fetchRepositoryIssues({
+      installationId: link.installationId,
+      owner: link.repoOwner,
+      repo: link.repoName,
+      state: link.includeClosed || useIncremental ? "all" : "open",
+      since: sinceIso,
+    }),
+    db.task.findMany({
+      where: {
+        columnId: { in: columnIds },
+        githubIssueId: { not: null },
+      },
+      select: {
+        id: true,
+        columnId: true,
+        githubIssueId: true,
+        name: true,
+        description: true,
+        labels: true,
+        completed: true,
+        githubState: true,
+      },
+    }),
+    db.task.count({ where: { columnId: openColId } }),
+    doneColId === openColId
+      ? Promise.resolve(0)
+      : db.task.count({ where: { columnId: doneColId } }),
+  ]);
 
   const existingByIssueId = new Map(
     existingTasks
@@ -472,10 +488,46 @@ export async function syncGitHubIssuesForTopic(opts: {
       .map((t) => [String(t.githubIssueId), t])
   );
 
-  let created = 0;
-  let updated = 0;
+  const nextPosByCol = new Map<string, number>([
+    [openColId, openColCount],
+    [doneColId, doneColId === openColId ? openColCount : doneColCount],
+  ]);
+
   const now = new Date();
   const tomorrow = new Date(now.getTime() + 86_400_000);
+
+  const tasksToCreate: Array<{
+    name: string;
+    description: string;
+    labels: string[];
+    priority: "low" | "medium" | "high";
+    attachments: string[];
+    due: Date[];
+    completed: boolean;
+    position: number;
+    reporterId: string;
+    columnId: string;
+    githubIssueId: string;
+    githubIssueNumber: number;
+    githubIssueUrl: string;
+    githubState: string;
+    githubRepoFullName: string;
+  }> = [];
+
+  const tasksToUpdate: Array<{
+    id: string;
+    data: {
+      name: string;
+      description: string;
+      labels: string[];
+      completed: boolean;
+      githubState: string;
+      githubIssueUrl: string;
+      githubIssueNumber: number;
+      githubRepoFullName: string;
+      columnId: string;
+    };
+  }> = [];
 
   for (const issue of issues) {
     const issueIdStr = String(issue.id);
@@ -500,8 +552,8 @@ export async function syncGitHubIssuesForTopic(opts: {
         JSON.stringify(existing.labels) !== JSON.stringify(labels);
 
       if (needsUpdate) {
-        await db.task.update({
-          where: { id: existing.id },
+        tasksToUpdate.push({
+          id: existing.id,
           data: {
             name: issue.title,
             description: issue.body || "",
@@ -514,42 +566,60 @@ export async function syncGitHubIssuesForTopic(opts: {
             columnId: targetColumnId,
           },
         });
-        updated += 1;
       }
     } else {
+      // On incremental syncs with includeClosed=false, skip brand-new issues that are already closed
+      if (isClosed && !link.includeClosed) continue;
       const targetColumnId = isClosed ? doneColId : openColId;
-      const countInCol = await db.task.count({
-        where: { columnId: targetColumnId },
-      });
+      const pos = nextPosByCol.get(targetColumnId) ?? 0;
+      nextPosByCol.set(targetColumnId, pos + 1);
 
-      await db.task.create({
-        data: {
-          name: issue.title,
-          description: issue.body || "",
-          labels,
-          priority: inferPriorityFromLabels(labels),
-          attachments: [],
-          due: [now, tomorrow],
-          completed: isClosed,
-          position: countInCol,
-          reporterId: link.connectedById,
-          columnId: targetColumnId,
-          githubIssueId: issueIdStr,
-          githubIssueNumber: issue.number,
-          githubIssueUrl: issue.html_url,
-          githubState: issue.state,
-          githubRepoFullName: link.repoFullName,
-        },
+      tasksToCreate.push({
+        name: issue.title,
+        description: issue.body || "",
+        labels,
+        priority: inferPriorityFromLabels(labels),
+        attachments: [],
+        due: [now, tomorrow],
+        completed: isClosed,
+        position: pos,
+        reporterId: link.connectedById,
+        columnId: targetColumnId,
+        githubIssueId: issueIdStr,
+        githubIssueNumber: issue.number,
+        githubIssueUrl: issue.html_url,
+        githubState: issue.state,
+        githubRepoFullName: link.repoFullName,
       });
-      created += 1;
     }
   }
+
+  // Batch insert all new issues in a single MongoDB call
+  if (tasksToCreate.length > 0) {
+    await db.task.createMany({ data: tasksToCreate });
+  }
+
+  // Batch update modified issues concurrently in chunks of 10
+  for (let i = 0; i < tasksToUpdate.length; i += 10) {
+    const chunk = tasksToUpdate.slice(i, i + 10);
+    await Promise.all(
+      chunk.map((item) =>
+        db.task.update({ where: { id: item.id }, data: item.data })
+      )
+    );
+  }
+
+  const created = tasksToCreate.length;
+  const updated = tasksToUpdate.length;
+  const totalSyncedCount = useIncremental
+    ? existingTasks.length + created
+    : issues.length;
 
   await db.githubRepoLink.update({
     where: { id: link.id },
     data: {
       lastSyncedAt: new Date(),
-      lastSyncCount: issues.length,
+      lastSyncCount: totalSyncedCount,
     },
   });
 

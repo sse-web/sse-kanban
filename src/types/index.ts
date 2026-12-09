@@ -16,6 +16,14 @@ export interface IKanbanAccess {
 
 export type IKanbanAccessError = "unauthorized" | "forbidden" | "not_found" | null;
 
+export interface IKanbanMoveDelta {
+  type: "column" | "task";
+  sourceDroppableId: string;
+  destDroppableId: string;
+  sourceIndex: number;
+  destIndex: number;
+}
+
 export interface IKanbanGitHubLink {
   id: string;
   installationId: string;

@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { getSseAccountsOrigin, type SseUser } from "./auth";
-import type { Visibility } from "@prisma/client";
+import type { BoardMemberRole, Visibility } from "@prisma/client";
 
 export interface BoardAccessResult {
   exists: boolean;
@@ -27,9 +27,62 @@ export interface SsePublicProfile {
   verified: boolean;
 }
 
+interface BoardPermissionProjection {
+  userId: string;
+  members: Array<{
+    userId: string | null;
+    invitedUsername: string | null;
+    invitedEmail: string | null;
+    role: BoardMemberRole;
+  }>;
+}
+
+const BOARD_PERMISSION_SELECT = {
+  userId: true,
+  members: {
+    select: {
+      userId: true,
+      invitedUsername: true,
+      invitedEmail: true,
+      role: true,
+    },
+  },
+} as const;
+
 export function normalizeUsername(raw?: string | null): string {
   if (!raw) return "";
   return raw.trim().replace(/^@+/, "").toLowerCase();
+}
+
+function evaluateCanEdit(
+  board: BoardPermissionProjection | null | undefined,
+  user: SseUser | null
+): boolean {
+  if (!board || !user?.id) return false;
+  if (board.userId === user.id) return true;
+
+  const userUsername = normalizeUsername(user.username);
+  const userEmail = (user.email || "").trim().toLowerCase();
+
+  return board.members.some((m) => {
+    if (m.role === "viewer") return false;
+    if (m.userId && m.userId === user.id) return true;
+    if (
+      userUsername &&
+      m.invitedUsername &&
+      normalizeUsername(m.invitedUsername) === userUsername
+    ) {
+      return true;
+    }
+    if (
+      userEmail &&
+      m.invitedEmail &&
+      m.invitedEmail.trim().toLowerCase() === userEmail
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
 export async function fetchSsePublicProfile(
@@ -83,9 +136,14 @@ export async function resolveBoardAccess(
 
   const board = await db.board.findUnique({
     where: { id: boardId },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      visibility: true,
+      userId: true,
       user: {
-        select: { id: true, name: true, username: true, email: true, image: true },
+        select: { name: true, username: true },
       },
       members: {
         select: {
@@ -149,6 +207,69 @@ export async function resolveBoardAccess(
     canEdit,
     canManage,
   };
+}
+
+// Fast single-query write permission checks (1 DB roundtrip instead of 2)
+export async function canEditTopic(
+  topicId: string,
+  user: SseUser | null
+): Promise<boolean> {
+  if (!topicId || !user?.id) return false;
+  const topic = await db.topic.findUnique({
+    where: { id: topicId },
+    select: { board: { select: BOARD_PERMISSION_SELECT } },
+  });
+  return evaluateCanEdit(topic?.board, user);
+}
+
+export async function canEditColumn(
+  columnId: string,
+  user: SseUser | null
+): Promise<boolean> {
+  if (!columnId || !user?.id) return false;
+  const col = await db.column.findUnique({
+    where: { id: columnId },
+    select: { topic: { select: { board: { select: BOARD_PERMISSION_SELECT } } } },
+  });
+  return evaluateCanEdit(col?.topic?.board, user);
+}
+
+export async function canEditTask(
+  taskId: string,
+  user: SseUser | null
+): Promise<boolean> {
+  if (!taskId || !user?.id) return false;
+  const task = await db.task.findUnique({
+    where: { id: taskId },
+    select: {
+      column: {
+        select: { topic: { select: { board: { select: BOARD_PERMISSION_SELECT } } } },
+      },
+    },
+  });
+  return evaluateCanEdit(task?.column?.topic?.board, user);
+}
+
+export async function canEditSubtask(
+  subtaskId: string,
+  user: SseUser | null
+): Promise<boolean> {
+  if (!subtaskId || !user?.id) return false;
+  const st = await db.subtask.findUnique({
+    where: { id: subtaskId },
+    select: {
+      task: {
+        select: {
+          column: {
+            select: {
+              topic: { select: { board: { select: BOARD_PERMISSION_SELECT } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  return evaluateCanEdit(st?.task?.column?.topic?.board, user);
 }
 
 export async function resolveBoardIdFromTopic(topicId: string): Promise<string | null> {

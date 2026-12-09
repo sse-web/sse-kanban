@@ -302,14 +302,15 @@ io.on("connection", (socket) => {
 
   socket.on("kanban:preview", (payload) => {
     const topicId = payload?.topicId;
+    const delta = payload?.delta;
     const columns = payload?.columns;
-    if (!topicId || !Array.isArray(columns)) return;
+    if (!topicId || (!delta && !Array.isArray(columns))) return;
     const room = rooms.get(topicId);
     if (room?.lock && room.lock.socketId !== socket.id) return;
 
     socket.to(`kanban:${topicId}`).emit("kanban:preview", {
       topicId,
-      columns,
+      ...(delta ? { delta } : { columns }),
       seq: typeof payload?.seq === "number" ? payload.seq : Date.now(),
       by: user.name,
     });
@@ -317,8 +318,9 @@ io.on("connection", (socket) => {
 
   socket.on("kanban:commit", (payload, ack) => {
     const topicId = payload?.topicId;
+    const delta = payload?.delta;
     const columns = payload?.columns;
-    if (!topicId || !Array.isArray(columns)) {
+    if (!topicId || (!delta && !Array.isArray(columns))) {
       if (typeof ack === "function") ack({ ok: false });
       return;
     }
@@ -327,7 +329,7 @@ io.on("connection", (socket) => {
 
     socket.to(`kanban:${topicId}`).emit("kanban:commit", {
       topicId,
-      columns,
+      ...(delta ? { delta } : { columns }),
       revision: room.revision,
       by: user.name,
     });
@@ -347,6 +349,7 @@ io.on("connection", (socket) => {
     socket.to(`kanban:${topicId}`).emit("kanban:remote-refresh", {
       topicId,
       action: typeof action === "string" ? action : "update",
+      ...(payload?.entity !== undefined ? { entity: payload.entity } : {}),
       revision: room.revision,
       by: user.name,
       timestamp: Date.now(),

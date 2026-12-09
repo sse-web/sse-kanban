@@ -5,6 +5,16 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-09
+
+### Performance
+- **Vercel Mumbai Region (`vercel.json`)**: Pinned Vercel Functions to `bom1` (Mumbai) to match the MongoDB Atlas Mumbai cluster and eliminate cross-region database latency.
+- **Non-Blocking GitHub Two-Way Sync**: Wrapped `pushTaskChangeToGitHub` inside Next.js `after()` in `PATCH /api/kanban/tasks/update` and `POST /api/kanban/reorder` so responses return immediately after MongoDB saves.
+- **Diffed & Batched Drag-and-Drop Reorder**: Slimmed `POST /api/kanban/reorder` payloads to IDs-only (`taskIds`), diffed against current positions, and batched only changed updates concurrently inside `db.$transaction([...])`.
+- **Batched Incremental GitHub Sync**: Updated `syncGitHubIssuesForTopic` to run GitHub API + MongoDB lookups concurrently, use GitHub's `since` parameter for incremental syncs, bulk-insert new issues with `db.task.createMany`, and batch updates in concurrent chunks of 10.
+- **Single-Query Write Permissions & Faster Board Load**: Added single-query `canEditTopic` / `canEditColumn` / `canEditTask` / `canEditSubtask` checks in `src/lib/board-access.ts`, parallelized access + topic loading in `GET /api/kanban/[id]/[topicId]`, and removed the redundant `getBoard()` fetch on initial board load.
+- **Lightweight Real-Time Socket Deltas & In-Memory Patches**: Replaced full-board `columns` drag broadcasts with ~120-byte `IKanbanMoveDelta` payloads across `use-kanban-dnd.ts`, `use-kanban-data.ts`, and `socket-server/server.mjs`, and added entity payloads to `kanban:mutate` so remote clients patch Redux directly without full HTTP refetches.
+
 ## [2.3.0] - 2026-12-08
 
 ### Added
