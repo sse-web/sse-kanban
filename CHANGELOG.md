@@ -5,6 +5,15 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1] - 2026-12-09
+
+### Fixed
+- **Subtask `403 Forbidden: read-only access` on GitHub-Linked Boards**:
+  - Reconciled GitHub subtasks in-place during sync instead of deleting and recreating all `Subtask` rows with new MongoDB `_id`s.
+  - Stripped extracted Markdown `- [ ]` / `- [x]` checklist lines from `description` in `parseGitHubIssueBody` so two-way writes never duplicate checklists on GitHub.
+  - Flattened MongoDB permission lookups in `src/lib/board-access.ts` and separated `not_found` (`404`) from `forbidden` (`403`) in `/api/kanban/tasks/subtasks`, with automatic `taskId + matchTitle` healing if a subtask ID went stale.
+  - Ignored self-triggered GitHub App `[bot]` webhook events in `POST /api/github/webhook` to prevent sync echo loops after Kanban edits.
+
 ## [2.5.0] - 2026-12-09
 
 ### Added

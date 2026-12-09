@@ -209,7 +209,22 @@ export async function resolveBoardAccess(
   };
 }
 
-// Fast single-query write permission checks (1 DB roundtrip instead of 2)
+export type EditCheckStatus = "allowed" | "forbidden" | "not_found";
+
+async function canEditBoardById(
+  boardId: string | null | undefined,
+  user: SseUser | null
+): Promise<EditCheckStatus> {
+  if (!boardId) return "not_found";
+  if (!user?.id) return "forbidden";
+  const board = await db.board.findUnique({
+    where: { id: boardId },
+    select: BOARD_PERMISSION_SELECT,
+  });
+  if (!board) return "not_found";
+  return evaluateCanEdit(board, user) ? "allowed" : "forbidden";
+}
+
 export async function canEditTopic(
   topicId: string,
   user: SseUser | null
@@ -217,9 +232,9 @@ export async function canEditTopic(
   if (!topicId || !user?.id) return false;
   const topic = await db.topic.findUnique({
     where: { id: topicId },
-    select: { board: { select: BOARD_PERMISSION_SELECT } },
+    select: { boardId: true },
   });
-  return evaluateCanEdit(topic?.board, user);
+  return (await canEditBoardById(topic?.boardId, user)) === "allowed";
 }
 
 export async function canEditColumn(
@@ -229,9 +244,9 @@ export async function canEditColumn(
   if (!columnId || !user?.id) return false;
   const col = await db.column.findUnique({
     where: { id: columnId },
-    select: { topic: { select: { board: { select: BOARD_PERMISSION_SELECT } } } },
+    select: { topic: { select: { boardId: true } } },
   });
-  return evaluateCanEdit(col?.topic?.board, user);
+  return (await canEditBoardById(col?.topic?.boardId, user)) === "allowed";
 }
 
 export async function canEditTask(
@@ -241,35 +256,32 @@ export async function canEditTask(
   if (!taskId || !user?.id) return false;
   const task = await db.task.findUnique({
     where: { id: taskId },
-    select: {
-      column: {
-        select: { topic: { select: { board: { select: BOARD_PERMISSION_SELECT } } } },
-      },
-    },
+    select: { column: { select: { topic: { select: { boardId: true } } } } },
   });
-  return evaluateCanEdit(task?.column?.topic?.board, user);
+  return (await canEditBoardById(task?.column?.topic?.boardId, user)) === "allowed";
+}
+
+export async function checkSubtaskEditAccess(
+  subtaskId: string,
+  user: SseUser | null
+): Promise<{ status: EditCheckStatus; taskId: string | null }> {
+  if (!subtaskId) return { status: "not_found", taskId: null };
+  if (!user?.id) return { status: "forbidden", taskId: null };
+  const st = await db.subtask.findUnique({
+    where: { id: subtaskId },
+    select: { id: true, taskId: true },
+  });
+  if (!st) return { status: "not_found", taskId: null };
+  const allowed = await canEditTask(st.taskId, user);
+  return { status: allowed ? "allowed" : "forbidden", taskId: st.taskId };
 }
 
 export async function canEditSubtask(
   subtaskId: string,
   user: SseUser | null
 ): Promise<boolean> {
-  if (!subtaskId || !user?.id) return false;
-  const st = await db.subtask.findUnique({
-    where: { id: subtaskId },
-    select: {
-      task: {
-        select: {
-          column: {
-            select: {
-              topic: { select: { board: { select: BOARD_PERMISSION_SELECT } } },
-            },
-          },
-        },
-      },
-    },
-  });
-  return evaluateCanEdit(st?.task?.column?.topic?.board, user);
+  const res = await checkSubtaskEditAccess(subtaskId, user);
+  return res.status === "allowed";
 }
 
 export async function resolveBoardIdFromTopic(topicId: string): Promise<string | null> {

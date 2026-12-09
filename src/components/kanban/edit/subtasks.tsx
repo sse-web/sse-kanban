@@ -24,16 +24,24 @@ export default function Subtasks() {
   const progressPercentage =
     totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0;
 
-  const handleToggle = async (subtaskId: string, nextCompleted: boolean) => {
+  const handleToggle = async (
+    subtaskId: string,
+    nextCompleted: boolean,
+    matchTitle: string
+  ) => {
     setBusyId(subtaskId);
     try {
-      await dispatch(
+      const updated = await dispatch(
         toggleSubtask({
           taskId: currentTask.id,
           subtaskId,
           completed: nextCompleted,
+          matchTitle,
         })
       );
+      if (!updated) {
+        toast.error("Could not update subtask. Try refreshing the board.");
+      }
     } finally {
       setBusyId(null);
     }
@@ -116,7 +124,7 @@ export default function Subtasks() {
                     type="checkbox"
                     disabled={!canEdit || busyId === task.id}
                     checked={task.completed}
-                    onChange={() => void handleToggle(task.id, !task.completed)}
+                    onChange={() => void handleToggle(task.id, !task.completed, task.title)}
                     name={task.title}
                   />
                   {task.completed ? (

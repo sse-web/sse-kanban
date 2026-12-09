@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
+  getGitHubAppConfig,
   syncGitHubIssuesForTopic,
   verifyGitHubWebhookSignature,
 } from "@/lib/github-app";
@@ -42,6 +43,18 @@ export async function POST(req: NextRequest) {
 
   // Handle GitHub issue updates -> sync every linked topic for that repository
   if (event === "issues" || event === "issue_comment") {
+    // Skip echo webhooks triggered by our own GitHub App bot to prevent sync loops
+    const { slug } = getGitHubAppConfig();
+    const senderLogin = String(payload.sender?.login || "").toLowerCase();
+    const senderType = String(payload.sender?.type || "");
+    if (
+      slug &&
+      senderType === "Bot" &&
+      (senderLogin === `${slug.toLowerCase()}[bot]` ||
+        senderLogin === slug.toLowerCase())
+    ) {
+      return NextResponse.json({ ok: true, skippedSelfEcho: true });
+    }
     const repoFullName = String(payload.repository?.full_name || "");
     if (!repoFullName) {
       return NextResponse.json({ ok: true, ignored: true });

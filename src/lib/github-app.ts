@@ -611,29 +611,52 @@ export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody 
     }
   }
 
-  // 2. Extract Markdown task-list checkboxes (`- [ ] ...` / `- [x] ...`) as subtasks
-  const subtasks: Array<{ title: string; completed: boolean }> = [];
   const taskLineRegex = /^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$/;
-  for (const line of full.split("\n")) {
-    const m = line.match(taskLineRegex);
-    if (m) {
-      subtasks.push({
-        completed: m[1].toLowerCase() === "x",
-        title: m[2].trim(),
-      });
+  const startIdx = full.indexOf(META_BLOCK_START);
+  const endIdx = full.indexOf(META_BLOCK_END);
+  const hasManagedBlock = startIdx !== -1 && endIdx !== -1 && endIdx > startIdx;
+
+  // 2. Separate managed block from user description so checklists are never duplicated
+  const managedBlock = hasManagedBlock
+    ? full.slice(startIdx + META_BLOCK_START.length, endIdx)
+    : "";
+  const rawDescription = hasManagedBlock
+    ? (full.slice(0, startIdx) + full.slice(endIdx + META_BLOCK_END.length)).trim()
+    : full;
+
+  const subtasks: Array<{ title: string; completed: boolean }> = [];
+  const seenTitles = new Set<string>();
+
+  const pushSubtask = (title: string, completed: boolean) => {
+    const key = title.toLowerCase();
+    if (seenTitles.has(key)) return;
+    seenTitles.add(key);
+    subtasks.push({ title, completed });
+  };
+
+  // Prefer managed block checkboxes if present
+  if (hasManagedBlock) {
+    for (const line of managedBlock.split("\n")) {
+      const m = line.match(taskLineRegex);
+      if (m) pushSubtask(m[2].trim(), m[1].toLowerCase() === "x");
     }
   }
 
-  // 3. Extract clean description (remove managed SSE Kanban footer block)
-  let description = full;
-  const startIdx = description.indexOf(META_BLOCK_START);
-  const endIdx = description.indexOf(META_BLOCK_END);
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    description = (
-      description.slice(0, startIdx) +
-      description.slice(endIdx + META_BLOCK_END.length)
-    ).trim();
+  // Also extract any markdown checkboxes written directly in the issue body, and strip
+  // them from `description` so writing back to GitHub doesn't duplicate them.
+  const descLines: string[] = [];
+  for (const line of rawDescription.split("\n")) {
+    const m = line.match(taskLineRegex);
+    if (m) {
+      pushSubtask(m[2].trim(), m[1].toLowerCase() === "x");
+    } else {
+      descLines.push(line);
+    }
   }
+
+  // Remove a trailing empty "### Subtasks" heading if all its items were extracted
+  let description = descLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  description = description.replace(/(?:^|\n)#{1,6}\s*Subtasks\s*$/i, "").trim();
 
   return { description, subtasks, startDate, endDate, priority };
 }
@@ -1151,15 +1174,55 @@ export async function syncGitHubIssuesForTopic(opts: {
             });
           }
           if (subtasksChanged) {
-            await db.subtask.deleteMany({ where: { taskId: existing.id } });
-            await db.subtask.createMany({
-              data: parsedBody.subtasks.map((st, idx) => ({
-                taskId: existing.id,
-                title: st.title,
-                completed: st.completed,
-                position: idx,
-              })),
-            });
+            // Reconcile subtasks IN-PLACE so existing MongoDB `_id`s stay valid for open clients
+            const existingList = existing.subtasks || [];
+            const ops: Promise<unknown>[] = [];
+            const commonLen = Math.min(existingList.length, parsedBody.subtasks.length);
+
+            for (let idx = 0; idx < commonLen; idx++) {
+              const cur = existingList[idx];
+              const next = parsedBody.subtasks[idx];
+              if (cur.title !== next.title || cur.completed !== next.completed) {
+                ops.push(
+                  db.subtask.update({
+                    where: { id: cur.id },
+                    data: {
+                      title: next.title,
+                      completed: next.completed,
+                      position: idx,
+                    },
+                  })
+                );
+              }
+            }
+
+            if (parsedBody.subtasks.length > existingList.length) {
+              ops.push(
+                db.subtask.createMany({
+                  data: parsedBody.subtasks
+                    .slice(existingList.length)
+                    .map((st, offset) => ({
+                      taskId: existing.id,
+                      title: st.title,
+                      completed: st.completed,
+                      position: existingList.length + offset,
+                    })),
+                })
+              );
+            } else if (existingList.length > parsedBody.subtasks.length) {
+              const extraIds = existingList
+                .slice(parsedBody.subtasks.length)
+                .map((s) => s.id);
+              ops.push(
+                db.subtask.deleteMany({
+                  where: { id: { in: extraIds } },
+                })
+              );
+            }
+
+            if (ops.length > 0) {
+              await Promise.all(ops);
+            }
           }
         });
         updated += 1;

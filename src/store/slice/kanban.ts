@@ -828,21 +828,25 @@ export function toggleSubtask({
   taskId,
   subtaskId,
   completed,
+  matchTitle,
 }: {
   taskId: string;
   subtaskId: string;
   completed: boolean;
+  matchTitle?: string;
 }) {
   return async (dispatch: Dispatch) => {
     try {
       const res = await axios.patch<{ subtask: IKanbanSubtask }>(
         "/api/kanban/tasks/subtasks",
-        { subtaskId, completed }
+        { taskId, subtaskId, completed, matchTitle }
       );
       dispatch(
         actions.updateSubtaskSuccess({ taskId, subtask: res.data.subtask })
       );
-      emitKanbanMutation("subtask:update", { entity: { taskId, subtask: res.data.subtask } });
+      emitKanbanMutation("subtask:update", {
+        entity: { taskId, subtask: res.data.subtask },
+      });
       return res.data.subtask;
     } catch (error) {
       dispatch(actions.hasError(error as Error));
