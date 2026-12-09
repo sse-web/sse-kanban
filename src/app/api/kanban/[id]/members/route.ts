@@ -137,6 +137,7 @@ export async function POST(
             OR: [
               { username: { equals: normalizedUser, mode: "insensitive" } },
               { displayUsername: { equals: normalizedUser, mode: "insensitive" } },
+              { githubUsername: { equals: normalizedUser, mode: "insensitive" } },
             ],
           },
         })

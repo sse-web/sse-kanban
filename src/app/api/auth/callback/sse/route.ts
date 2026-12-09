@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { fetchSsePublicProfile } from "@/lib/board-access";
+import { fetchSsePublicProfile, normalizeUsername } from "@/lib/board-access";
 import {
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
@@ -166,22 +166,35 @@ export async function GET(req: NextRequest) {
     const emailVerified = Boolean(claims.email_verified);
     const twoFactorEnabled = Boolean(claims.two_factor_enabled);
 
-    // Resolve GitHub username from OIDC claims or SSE Accounts public profile socials
-    let githubUsername: string | null =
-      typeof claims.github_username === "string" && claims.github_username.trim()
-        ? claims.github_username.trim().toLowerCase()
-        : typeof claims.github === "object" &&
-            claims.github !== null &&
-            typeof (claims.github as { username?: unknown }).username === "string"
-          ? String((claims.github as { username: string }).username)
-              .trim()
-              .toLowerCase()
-          : null;
+    // Resolve GitHub username from SSE Accounts OIDC claims (`GitHubUsername` and fallbacks)
+    const rawGithubClaim =
+      (typeof claims.GitHubUsername === "string" && claims.GitHubUsername) ||
+      (typeof claims.githubUsername === "string" && claims.githubUsername) ||
+      (typeof claims.github_username === "string" && claims.github_username) ||
+      (typeof claims.sse_github_username === "string" &&
+        claims.sse_github_username) ||
+      (typeof claims.github === "object" &&
+      claims.github !== null &&
+      typeof (claims.github as { username?: unknown }).username === "string"
+        ? (claims.github as { username: string }).username
+        : "") ||
+      (typeof claims.socials === "object" &&
+      claims.socials !== null &&
+      typeof (
+        claims.socials as { github?: { username?: unknown } | null }
+      ).github?.username === "string"
+        ? String(
+            (claims.socials as { github?: { username?: string } }).github
+              ?.username || ""
+          )
+        : "");
+
+    let githubUsername: string | null = normalizeUsername(rawGithubClaim) || null;
 
     if (!githubUsername && username) {
       const publicProf = await fetchSsePublicProfile(username).catch(() => null);
       if (publicProf?.githubUsername) {
-        githubUsername = publicProf.githubUsername.toLowerCase();
+        githubUsername = normalizeUsername(publicProf.githubUsername) || null;
       }
     }
 

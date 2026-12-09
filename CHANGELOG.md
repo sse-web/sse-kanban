@@ -5,6 +5,11 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.1] - 2026-12-09
+
+### Fixed
+- **SSE Accounts `GitHubUsername` Claim Mapping**: Updated `/api/auth/callback/sse` and `fetchSsePublicProfile` in `src/lib/board-access.ts` to read SSE Accounts' `GitHubUsername` field directly (alongside `githubUsername`, `github_username`, and `socials.github.username`), normalize it, save it to `User.githubUsername`, and match board member invites against `githubUsername` in `/api/kanban/[id]/members`.
+
 ## [2.6.0] - 2026-12-09
 
 ### Added

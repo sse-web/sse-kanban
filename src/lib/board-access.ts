@@ -309,6 +309,9 @@ export async function fetchSsePublicProfile(
       profile?: {
         name?: string;
         username?: string;
+        GitHubUsername?: string | null;
+        githubUsername?: string | null;
+        github_username?: string | null;
         bio?: string | null;
         image?: string | null;
         role?: string;
@@ -327,9 +330,14 @@ export async function fetchSsePublicProfile(
       image: p.image ? String(p.image) : null,
       role: String(p.role || "member"),
       verified: Boolean(p.verification?.isVerified),
-      githubUsername: p.socials?.github?.username
-        ? String(p.socials.github.username)
-        : null,
+      githubUsername:
+        normalizeUsername(
+          p.GitHubUsername ||
+            p.githubUsername ||
+            p.github_username ||
+            p.socials?.github?.username ||
+            ""
+        ) || null,
     };
   } catch {
     return null;
