@@ -232,15 +232,17 @@ export default function BoardHeader(props: BoardHeaderProps) {
 
           {/* Desktop-inline GitHub pill */}
           {githubLink && (
-            <div className="hidden shrink-0 items-center gap-1.5 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-xs font-bold text-[#1c252e] md:inline-flex">
-              <GitBranch className="h-3.5 w-3.5 shrink-0 text-[#00a76f]" />
+            <div className="hidden shrink-0 items-center gap-1 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-xs font-bold text-[#1c252e] md:inline-flex">
               <a
                 href={`https://github.com/${githubLink.repoFullName}/issues`}
                 target="_blank"
-                rel="noreferrer"
-                className="max-w-[160px] truncate text-inherit no-underline hover:text-[#00a76f]"
+                rel="noopener noreferrer"
+                className="inline-flex min-w-0 items-center gap-1.5 text-inherit no-underline hover:text-[#00a76f]"
               >
-                {githubLink.repoFullName}
+                <GitBranch className="h-3.5 w-3.5 shrink-0 text-[#00a76f]" />
+                <span className="max-w-[160px] truncate">
+                  {githubLink.repoFullName}
+                </span>
               </a>
               {githubLink.syncPullRequests && (
                 <span
@@ -303,15 +305,17 @@ export default function BoardHeader(props: BoardHeaderProps) {
           {/* Mobile-only GitHub pill & View Only badge on left */}
           <div className="flex min-w-0 items-center gap-1.5 md:hidden">
             {githubLink && (
-              <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-[0.72rem] font-bold text-[#1c252e]">
-                <GitBranch className="h-3 w-3 shrink-0 text-[#00a76f]" />
+              <div className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-[0.72rem] font-bold text-[#1c252e]">
                 <a
                   href={`https://github.com/${githubLink.repoFullName}/issues`}
                   target="_blank"
-                  rel="noreferrer"
-                  className="max-w-[140px] truncate text-inherit no-underline"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-w-0 items-center gap-1.5 text-inherit no-underline"
                 >
-                  {githubLink.repoFullName}
+                  <GitBranch className="h-3 w-3 shrink-0 text-[#00a76f]" />
+                  <span className="max-w-[140px] truncate">
+                    {githubLink.repoFullName}
+                  </span>
                 </a>
                 {githubLink.syncPullRequests && (
                   <span className="inline-flex items-center rounded-full bg-[#8e33ff]/15 px-1.5 py-0.5 text-[0.62rem] font-extrabold text-[#5119b7]">

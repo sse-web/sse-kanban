@@ -5,6 +5,7 @@ export const HighPriorityIcon = () => (
     aria-hidden="true"
     role="img"
     className="iconify iconify--solar minimal__iconify__root css-y49alg"
+    style={{ pointerEvents: "none" }}
     id="_r_1e_"
     width="1em"
     height="1em"
@@ -31,6 +32,7 @@ export const MediumPriorityIcon = () => (
     aria-hidden="true"
     role="img"
     className="iconify iconify--solar minimal__iconify__root css-14nlsep"
+    style={{ pointerEvents: "none" }}
     id="_r_1i_"
     width="1em"
     height="1em"
@@ -57,6 +59,7 @@ export const LowPriorityIcon = () => (
     aria-hidden="true"
     role="img"
     className="iconify iconify--solar minimal__iconify__root css-kw37rj"
+    style={{ pointerEvents: "none" }}
     id="_r_27_"
     width="1em"
     height="1em"

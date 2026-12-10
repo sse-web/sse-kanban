@@ -5,6 +5,14 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.1] - 2026-12-10
+
+### Fixed
+- **Full-Area Clickable GitHub Issue & PR Links**:
+  - Stopped `onPointerDown`, `onMouseDown`, and `onTouchStart` propagation on the `GH #` / `PR #` link badge inside Kanban task cards (`src/components/kanban/task/index.tsx`), increased tap padding, and disabled pointer events on top-right priority icons so `@hello-pangea/dnd` drag sensors never swallow taps/clicks on the badge.
+  - Turned the entire GitHub Issue/PR status header row (icon, title, middle area, and `Open ↗` / `Closed ↗` / `Merged ↗` pill) and Attached Pull Request rows inside `src/components/kanban/edit/overview/index.tsx` into full-area clickable links.
+  - Included the branch icon inside the clickable repository link in `BoardHeader` (`src/components/kanban/topic/header.tsx`) on both mobile and desktop.
+
 ## [2.7.0] - 2026-12-10
 
 ### Added

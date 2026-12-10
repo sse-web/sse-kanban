@@ -101,24 +101,34 @@ export default function Task(props: TaskProps) {
                   flexWrap: "wrap",
                   alignItems: "center",
                   gap: "4px",
-                  marginBottom: "4px",
+                  marginBottom: "6px",
+                  paddingRight: "22px",
                 }}
               >
                 {props.task.githubIssueNumber && props.task.githubIssueUrl && (
                   <a
                     href={props.task.githubIssueUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
+                    draggable={false}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                     style={{
+                      position: "relative",
+                      zIndex: 2,
                       display: "inline-flex",
                       alignItems: "center",
                       gap: "4px",
-                      padding: "2px 7px",
+                      padding: "4px 9px",
                       borderRadius: "6px",
-                      fontSize: "0.68rem",
+                      fontSize: "0.7rem",
                       fontWeight: 700,
+                      lineHeight: 1.2,
                       textDecoration: "none",
+                      cursor: "pointer",
+                      touchAction: "manipulation",
                       background: ghBadgeBg,
                       color: ghBadgeColor,
                     }}

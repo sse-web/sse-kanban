@@ -432,14 +432,15 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
         {/* 2. LINKED GITHUB ISSUE OR PULL REQUEST CARD */}
         {hasGitHubItem && (
           <div className="space-y-2.5 rounded-xl border border-slate-400/30 bg-[#f9fafb] p-3">
-            {/* Top Status Header */}
-            <div className="flex items-center justify-between gap-2">
-              <a
-                href={data.githubIssueUrl!}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-[#1c252e] no-underline hover:text-[#00a76f]"
-              >
+            {/* Top Status Header — entire row including Open/Closed/Merged ↗ pill is clickable */}
+            <a
+              href={data.githubIssueUrl!}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="group -m-1 flex w-[calc(100%+0.5rem)] cursor-pointer items-center justify-between gap-2 rounded-lg p-1 text-xs font-extrabold text-[#1c252e] no-underline transition hover:bg-black/[0.04]"
+            >
+              <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 group-hover:text-[#00a76f]">
                 {isPr ? (
                   data.githubPrMerged ? (
                     <GitMerge className="h-3.5 w-3.5 shrink-0 text-[#5119b7]" />
@@ -454,10 +455,10 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
                   {data.githubIssueNumber}
                   {data.githubRepoFullName ? ` · ${data.githubRepoFullName}` : ""}
                 </span>
-              </a>
+              </span>
 
               <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[0.68rem] font-bold ${
                   isPr && data.githubPrMerged
                     ? "bg-[#8e33ff]/15 text-[#5119b7]"
                     : isPr && data.githubPrDraft
@@ -477,7 +478,7 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
                       ? "Closed ↗"
                       : "Open ↗"}
               </span>
-            </div>
+            </a>
 
             {/* PR Branch Pill */}
             {isPr && data.githubPrHeadBranch && (
@@ -699,15 +700,16 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
                           key={pr.number}
                           className="flex items-center justify-between gap-2 rounded-lg border border-slate-400/20 bg-white px-2.5 py-2"
                         >
-                          <div className="min-w-0 flex-1">
-                            <a
-                              href={pr.htmlUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="block truncate text-xs font-bold text-[#1c252e] no-underline hover:text-[#00a76f]"
-                            >
+                          <a
+                            href={pr.htmlUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="group block min-w-0 flex-1 cursor-pointer no-underline"
+                          >
+                            <span className="block truncate text-xs font-bold text-[#1c252e] group-hover:text-[#00a76f]">
                               PR #{pr.number}: {pr.title}
-                            </a>
+                            </span>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[0.66rem]">
                               <span
                                 className={`rounded-full px-1.5 py-0.5 font-bold ${
@@ -735,7 +737,7 @@ export default function KanbanTaskDetails({ data }: { data: IKanbanTask }) {
                                 </span>
                               )}
                             </div>
-                          </div>
+                          </a>
 
                           <div className="flex shrink-0 items-center gap-1">
                             {prCardId && (
