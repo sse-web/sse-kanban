@@ -73,6 +73,8 @@ export function GitHubIntegrationModal({
   const [selectedRepoKey, setSelectedRepoKey] = useState<string>("");
   const [openColumnId, setOpenColumnId] = useState<string>("");
   const [doneColumnId, setDoneColumnId] = useState<string>("");
+  const [prColumnId, setPrColumnId] = useState<string>("");
+  const [syncPullRequests, setSyncPullRequests] = useState(false);
   const [autoSync, setAutoSync] = useState(true);
   const [includeClosed, setIncludeClosed] = useState(false);
   const [twoWaySync, setTwoWaySync] = useState(true);
@@ -137,6 +139,8 @@ export function GitHubIntegrationModal({
     setSelectedRepoKey(currentLink?.repoFullName || "");
     setOpenColumnId(currentLink?.openColumnId || defaultOpenCol);
     setDoneColumnId(currentLink?.doneColumnId || defaultDoneCol);
+    setPrColumnId(currentLink?.prColumnId || currentLink?.openColumnId || defaultOpenCol);
+    setSyncPullRequests(Boolean(currentLink?.syncPullRequests));
     setAutoSync(currentLink ? currentLink.autoSync : true);
     setIncludeClosed(currentLink ? currentLink.includeClosed : false);
     setTwoWaySync(currentLink ? currentLink.twoWaySync : true);
@@ -195,6 +199,8 @@ export function GitHubIntegrationModal({
           repoName: targetName,
           openColumnId: openColumnId || null,
           doneColumnId: doneColumnId || null,
+          prColumnId: prColumnId || openColumnId || null,
+          syncPullRequests,
           autoSync,
           includeClosed,
           twoWaySync,
@@ -481,7 +487,7 @@ export function GitHubIntegrationModal({
                   {columns.length > 0 && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="flex flex-col gap-1 text-xs font-bold text-[#454f5b]">
-                        <span>Open Issues Column</span>
+                        <span>Issue Opener Column</span>
                         <CustomDropdown
                           value={openColumnId}
                           onChange={setOpenColumnId}
@@ -547,6 +553,38 @@ export function GitHubIntegrationModal({
                     <label className="flex items-start gap-2.5">
                       <input
                         type="checkbox"
+                        checked={syncPullRequests}
+                        onChange={(e) => setSyncPullRequests(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#00a76f]"
+                      />
+                      <span>
+                        <strong className="text-[#1c252e]">
+                          Sync &amp; Manage Pull Requests
+                        </strong>
+                        <span className="block text-[0.7rem] text-[#637381]">
+                          Import PRs as Kanban cards with merge, close/reopen, and
+                          branch controls (requires Pull requests permission on GitHub App).
+                        </span>
+                      </span>
+                    </label>
+
+                    {syncPullRequests && columns.length > 0 && (
+                      <div className="flex flex-col gap-1 pl-6 text-xs font-bold text-[#454f5b]">
+                        <span>Pull Requests Column</span>
+                        <CustomDropdown
+                          value={prColumnId || openColumnId}
+                          onChange={setPrColumnId}
+                          options={columns.map((c) => ({
+                            value: c.id,
+                            label: c.title,
+                          }))}
+                        />
+                      </div>
+                    )}
+
+                    <label className="flex items-start gap-2.5">
+                      <input
+                        type="checkbox"
                         checked={twoWaySync}
                         onChange={(e) => setTwoWaySync(e.target.checked)}
                         className="mt-0.5 h-4 w-4 shrink-0 accent-[#00a76f]"
@@ -556,8 +594,8 @@ export function GitHubIntegrationModal({
                           Two-way sync (SSE Kanban ↔ GitHub)
                         </strong>
                         <span className="block text-[0.7rem] text-[#637381]">
-                          Moving an issue card to/from your Done column closes or
-                          reopens it on GitHub.
+                          Only tasks created inside the Issue Opener column auto-create
+                          GitHub issues. Other tasks stay local unless you click Create GitHub Issue.
                         </span>
                       </span>
                     </label>

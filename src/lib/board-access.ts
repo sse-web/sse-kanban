@@ -5,6 +5,7 @@ import type { BoardMemberRole, Visibility } from "@prisma/client";
 export interface BoardAccessResult {
   exists: boolean;
   boardId: string;
+  boardType: "board" | "topic";
   boardTitle: string;
   boardDescription: string;
   visibility: Visibility;
@@ -354,6 +355,7 @@ export async function resolveBoardAccess(
     where: { id: boardId },
     select: {
       id: true,
+      type: true,
       title: true,
       description: true,
       visibility: true,
@@ -396,6 +398,7 @@ export async function resolveBoardAccess(
   return {
     exists: true,
     boardId: board.id,
+    boardType: board.type,
     boardTitle: board.title,
     boardDescription: board.description,
     visibility: board.visibility,

@@ -48,6 +48,8 @@ export async function GET(
             repoFullName: link.repoFullName,
             openColumnId: link.openColumnId,
             doneColumnId: link.doneColumnId,
+            prColumnId: link.prColumnId,
+            syncPullRequests: link.syncPullRequests,
             autoSync: link.autoSync,
             includeClosed: link.includeClosed,
             twoWaySync: link.twoWaySync,
@@ -98,6 +100,11 @@ export async function POST(
     typeof body?.doneColumnId === "string" && body.doneColumnId.trim()
       ? body.doneColumnId.trim()
       : null;
+  const prColumnId =
+    typeof body?.prColumnId === "string" && body.prColumnId.trim()
+      ? body.prColumnId.trim()
+      : openColumnId;
+  const syncPullRequests = Boolean(body?.syncPullRequests);
   const autoSync = body?.autoSync !== false;
   const includeClosed = Boolean(body?.includeClosed);
   const twoWaySync = body?.twoWaySync !== false;
@@ -142,6 +149,8 @@ export async function POST(
       repoFullName,
       openColumnId,
       doneColumnId,
+      prColumnId,
+      syncPullRequests,
       autoSync,
       includeClosed,
       twoWaySync,
@@ -155,6 +164,8 @@ export async function POST(
       repoFullName,
       openColumnId,
       doneColumnId,
+      prColumnId,
+      syncPullRequests,
       autoSync,
       includeClosed,
       twoWaySync,

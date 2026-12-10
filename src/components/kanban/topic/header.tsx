@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   Eye,
   GitBranch,
+  GitPullRequest,
   LogIn,
   MoreVertical,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { BackButton } from "@/components/others/back-button";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
 import { getUserSession } from "@/context/session";
@@ -37,7 +37,9 @@ export default function BoardHeader(props: BoardHeaderProps) {
   const { openSelect } = useGlobalSelect();
   const { openModal } = useDeleteModal();
   const { user, signIn } = getUserSession();
-  const { access, board, currentTopic, githubLink } = useSelector((state) => state.kanban);
+  const { access, board, currentTopic, githubLink } = useSelector(
+    (state) => state.kanban
+  );
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [showEditTopicModal, setShowEditTopicModal] = useState(false);
@@ -46,7 +48,12 @@ export default function BoardHeader(props: BoardHeaderProps) {
   const [syncingGh, setSyncingGh] = useState(false);
 
   const canEdit = Boolean(access?.canEdit);
+  const canManage = Boolean(access?.canManage);
   const resolvedTopicId = props.topicId || currentTopic?.id || "";
+
+  // Smart fallback: 1 level up to /kanban/[boardId] for multi-topic boards, or / for direct boards
+  const backFallback =
+    access?.boardType === "topic" ? `/kanban/${props.boardId}` : "/";
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -86,16 +93,16 @@ export default function BoardHeader(props: BoardHeaderProps) {
         dispatch(setTopic(props.boardId, resolvedTopicId));
         emitKanbanMutation("github:sync", resolvedTopicId);
         toast.success(
-          `Synced ${data.totalIssues ?? 0} GitHub issues (${data.created ?? 0} new, ${data.updated ?? 0} updated)`
+          `Synced ${data.totalIssues ?? 0} GitHub items (${data.created ?? 0} new, ${data.updated ?? 0} updated)`
         );
       } else {
-        toast.info("GitHub issues are already up to date.");
+        toast.info("GitHub items are already up to date.");
       }
     } finally {
       setSyncingGh(false);
     }
   };
-  const canManage = Boolean(access?.canManage);
+
   const boardTitle = access?.boardTitle || board?.title || props.title;
   const boardDescription =
     access?.boardDescription ?? board?.description ?? "";
@@ -210,105 +217,50 @@ export default function BoardHeader(props: BoardHeaderProps) {
 
   return (
     <>
-      <div
-        className="MuiBox-root css-15ykzse"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            minWidth: 0,
-            flex: "1 1 auto",
-          }}
-        >
-          <Link
-            href="/"
-            title="Back to Boards"
-            aria-label="Back to Boards"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: "34px",
-              height: "34px",
-              borderRadius: "10px",
-              border: "1px solid rgba(145, 158, 171, 0.28)",
-              background: "var(--palette-background-paper, #ffffff)",
-              color: "var(--palette-text-primary, #1c252e)",
-              flexShrink: 0,
-              textDecoration: "none",
-            }}
-          >
-            <ArrowLeft size={16} />
-          </Link>
-          <h4
-            className="MuiTypography-root MuiTypography-h4 css-3aapiu"
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
+      <div className="MuiBox-root css-15ykzse flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
+        {/* Primary Row: Back + Title + (Mobile: Sign in & 3-dots pinned to top-right) */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <BackButton
+            iconOnly
+            fallbackHref={backFallback}
+            title="Go back"
+          />
+
+          <h4 className="MuiTypography-root MuiTypography-h4 css-3aapiu min-w-0 flex-1 truncate text-[1.1rem] sm:text-[1.35rem]">
             {props.title}
           </h4>
 
+          {/* Desktop-inline GitHub pill */}
           {githubLink && (
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-                padding: "3px 8px",
-                borderRadius: "999px",
-                background: "rgba(28, 37, 46, 0.08)",
-                color: "#1c252e",
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                flexShrink: 0,
-              }}
-            >
-              <GitBranch size={12} />
+            <div className="hidden shrink-0 items-center gap-1.5 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-xs font-bold text-[#1c252e] md:inline-flex">
+              <GitBranch className="h-3.5 w-3.5 shrink-0 text-[#00a76f]" />
               <a
                 href={`https://github.com/${githubLink.repoFullName}/issues`}
                 target="_blank"
                 rel="noreferrer"
-                style={{
-                  color: "inherit",
-                  textDecoration: "none",
-                  maxWidth: "140px",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
+                className="max-w-[160px] truncate text-inherit no-underline hover:text-[#00a76f]"
               >
                 {githubLink.repoFullName}
               </a>
+              {githubLink.syncPullRequests && (
+                <span
+                  title="Pull Requests sync enabled"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-[#8e33ff]/15 px-1.5 py-0.5 text-[0.65rem] font-extrabold text-[#5119b7]"
+                >
+                  <GitPullRequest className="h-2.5 w-2.5" />
+                  PRs
+                </span>
+              )}
               {canEdit && (
                 <button
                   type="button"
                   disabled={syncingGh}
                   onClick={() => void handleQuickGitHubSync()}
-                  title="Sync GitHub Issues now"
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: "#00a76f",
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    padding: "2px",
-                  }}
+                  title="Sync GitHub now"
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full p-0.5 text-[#00a76f] hover:bg-[#00a76f]/15 disabled:opacity-50"
                 >
                   <RefreshCw
-                    size={12}
-                    className={syncingGh ? "animate-spin" : ""}
+                    className={`h-3.5 w-3.5 ${syncingGh ? "animate-spin" : ""}`}
                   />
                 </button>
               )}
@@ -316,108 +268,132 @@ export default function BoardHeader(props: BoardHeaderProps) {
           )}
 
           {access && !canEdit && (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "3px 9px",
-                borderRadius: "999px",
-                background: "rgba(145, 158, 171, 0.16)",
-                color: "#454f5b",
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                flexShrink: 0,
-              }}
-            >
-              <Eye size={12} />
+            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-bold text-[#454f5b] md:inline-flex">
+              <Eye className="h-3 w-3" />
               View Only
             </span>
           )}
-        </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            flexShrink: 0,
-          }}
-        >
-          {!user && (
+          {/* Mobile-only right controls so ⋮ stays anchored top-right */}
+          <div className="flex shrink-0 items-center gap-1.5 md:hidden">
+            {!user && (
+              <button
+                type="button"
+                onClick={() => signIn()}
+                className="inline-flex h-8.5 cursor-pointer items-center gap-1 rounded-[10px] bg-[#1c252e] px-2.5 text-xs font-bold text-white"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => signIn()}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "6px 12px",
-                borderRadius: "10px",
-                border: "none",
-                background: "#1c252e",
-                color: "#ffffff",
-                fontSize: "0.76rem",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
+              onClick={handleOpenBoardMenu}
+              aria-label="Board options"
+              title="Board options"
+              className="inline-flex h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-slate-400/30 bg-white text-[#1c252e] transition hover:bg-[#f4f6f8]"
             >
-              <LogIn size={13} />
-              Sign in
+              <MoreVertical className="h-4 w-4" />
             </button>
-          )}
+          </div>
+        </div>
 
-          <label
-            className="MuiFormControlLabel-root MuiFormControlLabel-labelPlacementStart css-wp78ak"
-            style={{ flexShrink: 0, margin: 0 }}
-          >
-            <span className="MuiSwitch-root MuiSwitch-sizeMedium css-1mm6vgl">
-              <span
-                className={`${
-                  props.fixedColumn
-                    ? "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary Mui-checked PrivateSwitchBase-root css-1gt2von"
-                    : "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary PrivateSwitchBase-root css-1gt2von"
-                }`}
-              >
-                <input
-                  id="fixed-column-switch"
-                  className="PrivateSwitchBase-input MuiSwitch-input css-j8yymo"
-                  type="checkbox"
-                  checked={props.fixedColumn}
-                  onChange={() => props.setFixedColumn(!props.fixedColumn)}
-                />
-                <span className="MuiSwitch-thumb css-1ttu26l"></span>
-                <span className="MuiTouchRipple-root css-4mb1j7"></span>
+        {/* Secondary Utility Row on Mobile / Right-side Controls on Desktop */}
+        <div className="flex items-center justify-between gap-2 md:justify-end md:gap-3">
+          {/* Mobile-only GitHub pill & View Only badge on left */}
+          <div className="flex min-w-0 items-center gap-1.5 md:hidden">
+            {githubLink && (
+              <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-[0.72rem] font-bold text-[#1c252e]">
+                <GitBranch className="h-3 w-3 shrink-0 text-[#00a76f]" />
+                <a
+                  href={`https://github.com/${githubLink.repoFullName}/issues`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="max-w-[140px] truncate text-inherit no-underline"
+                >
+                  {githubLink.repoFullName}
+                </a>
+                {githubLink.syncPullRequests && (
+                  <span className="inline-flex items-center rounded-full bg-[#8e33ff]/15 px-1.5 py-0.5 text-[0.62rem] font-extrabold text-[#5119b7]">
+                    PR
+                  </span>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    disabled={syncingGh}
+                    onClick={() => void handleQuickGitHubSync()}
+                    title="Sync GitHub now"
+                    className="inline-flex cursor-pointer items-center p-0.5 text-[#00a76f]"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${syncingGh ? "animate-spin" : ""}`}
+                    />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {access && !canEdit && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-400/15 px-2 py-1 text-[0.7rem] font-bold text-[#454f5b]">
+                <Eye className="h-3 w-3" />
+                View Only
               </span>
-              <span className="MuiSwitch-track css-1rktpvj"></span>
-            </span>
-            <span className="MuiTypography-root MuiTypography-body1 MuiFormControlLabel-label css-1o5e1s4">
-              Fixed column
-            </span>
-          </label>
+            )}
+          </div>
 
-          {/* Three-Dots Board Actions Menu */}
-          <button
-            type="button"
-            onClick={handleOpenBoardMenu}
-            aria-label="Board options"
-            title="Board options"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: "34px",
-              height: "34px",
-              borderRadius: "10px",
-              border: "1px solid rgba(145, 158, 171, 0.28)",
-              background: "var(--palette-background-paper, #ffffff)",
-              color: "var(--palette-text-primary, #1c252e)",
-              cursor: "pointer",
-              flexShrink: 0,
-            }}
-          >
-            <MoreVertical size={16} />
-          </button>
+          {/* Right Controls: Sign in (desktop) + Fixed column toggle + 3-dots (desktop) */}
+          <div className="ml-auto flex shrink-0 items-center gap-2.5">
+            {!user && (
+              <button
+                type="button"
+                onClick={() => signIn()}
+                className="hidden cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#1c252e] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#00a76f] md:inline-flex"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in
+              </button>
+            )}
+
+            <label
+              className="MuiFormControlLabel-root MuiFormControlLabel-labelPlacementStart css-wp78ak"
+              style={{ flexShrink: 0, margin: 0 }}
+            >
+              <span className="MuiSwitch-root MuiSwitch-sizeMedium css-1mm6vgl">
+                <span
+                  className={`${
+                    props.fixedColumn
+                      ? "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary Mui-checked PrivateSwitchBase-root css-1gt2von"
+                      : "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary PrivateSwitchBase-root css-1gt2von"
+                  }`}
+                >
+                  <input
+                    id="fixed-column-switch"
+                    className="PrivateSwitchBase-input MuiSwitch-input css-j8yymo"
+                    type="checkbox"
+                    checked={props.fixedColumn}
+                    onChange={() => props.setFixedColumn(!props.fixedColumn)}
+                  />
+                  <span className="MuiSwitch-thumb css-1ttu26l"></span>
+                  <span className="MuiTouchRipple-root css-4mb1j7"></span>
+                </span>
+                <span className="MuiSwitch-track css-1rktpvj"></span>
+              </span>
+              <span className="MuiTypography-root MuiTypography-body1 MuiFormControlLabel-label css-1o5e1s4 text-xs sm:text-sm">
+                Fixed column
+              </span>
+            </label>
+
+            <button
+              type="button"
+              onClick={handleOpenBoardMenu}
+              aria-label="Board options"
+              title="Board options"
+              className="hidden h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-slate-400/30 bg-white text-[#1c252e] transition hover:bg-[#f4f6f8] md:inline-flex"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
 

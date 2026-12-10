@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Handle GitHub issue updates -> sync every linked topic for that repository
-  if (event === "issues" || event === "issue_comment") {
+  if (event === "issues" || event === "issue_comment" || event === "pull_request") {
     // Skip echo webhooks triggered by our own GitHub App bot to prevent sync loops
     const { slug } = getGitHubAppConfig();
     const senderLogin = String(payload.sender?.login || "").toLowerCase();

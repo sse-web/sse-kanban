@@ -140,7 +140,7 @@ export default function KanbanHeaderToolbar({ handleClose }: ToolbarProps) {
         },
         {
           id: "copy-link",
-          label: "Copy board link",
+          label: "Copy task link",
           value: "copy-link",
         },
         {
@@ -167,8 +167,11 @@ export default function KanbanHeaderToolbar({ handleClose }: ToolbarProps) {
           if (copy) toast.success("Task duplicated");
         } else if (action === "copy-link") {
           try {
-            await navigator.clipboard.writeText(window.location.href);
-            toast.success("Board link copied");
+            const deepUrl = `${window.location.origin}${window.location.pathname}?column=${encodeURIComponent(
+              currentTask.columnId
+            )}&task=${encodeURIComponent(currentTask.id)}`;
+            await navigator.clipboard.writeText(deepUrl);
+            toast.success("Task link copied");
           } catch {
             toast.error("Could not copy link");
           }

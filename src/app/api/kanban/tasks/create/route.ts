@@ -2,6 +2,7 @@ import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { canEditColumn } from "@/lib/board-access";
 import {
+  buildKanbanTaskUrl,
   composeGitHubIssueBody,
   createGitHubIssue,
 } from "@/lib/github-app";
@@ -25,8 +26,10 @@ export async function POST(req: NextRequest) {
       where: { id: columnId },
       select: {
         id: true,
+        topicId: true,
         topic: {
           select: {
+            boardId: true,
             githubLink: true,
           },
         },
@@ -46,48 +49,9 @@ export async function POST(req: NextRequest) {
   tomorrow.setDate(now.getDate() + 1);
   const due = [now, tomorrow];
 
-  // If linked to a GitHub repo with two-way sync, create the GitHub Issue right away
-  let ghIssueData: {
-    githubIssueId: string;
-    githubIssueNumber: number;
-    githubIssueUrl: string;
-    githubState: string;
-    githubRepoFullName: string;
-  } | null = null;
-
-  const link = colWithLink?.topic?.githubLink;
-  if (
-    link &&
-    link.twoWaySync &&
-    link.installationId &&
-    link.installationId !== "public"
-  ) {
-    const issueBody = composeGitHubIssueBody({
-      description: "",
-      subtasks: [],
-      due,
-      priority: "medium",
-    });
-    const createdIssue = await createGitHubIssue({
-      installationId: link.installationId,
-      owner: link.repoOwner,
-      repo: link.repoName,
-      title: name.trim(),
-      body: issueBody,
-    });
-    if (createdIssue) {
-      ghIssueData = {
-        githubIssueId: String(createdIssue.id),
-        githubIssueNumber: createdIssue.number,
-        githubIssueUrl: createdIssue.html_url,
-        githubState: createdIssue.state,
-        githubRepoFullName: link.repoFullName,
-      };
-    }
-  }
-
   try {
-    const task = await db.$transaction(async (tx) => {
+    // 1. Create the Kanban task first so we have its exact `task.id` for the GitHub deep-link
+    let task = await db.$transaction(async (tx) => {
       await tx.task.updateMany({
         where: { columnId },
         data: { position: { increment: 1 } },
@@ -105,12 +69,63 @@ export async function POST(req: NextRequest) {
           githubAssignees: [],
           due,
           position: 0,
-          ...(ghIssueData || {}),
         },
         omit: TASK_OMIT,
         include: TASK_INCLUDE,
       });
     });
+
+    // 2. STRICT RULE: ONLY auto-create a GitHub Issue if the task was created
+    //    inside the configured Issue Opener column (`link.openColumnId`).
+    //    Tasks created in any other column stay normal local Kanban cards.
+    const link = colWithLink?.topic?.githubLink;
+    const isIssueOpenerColumn = Boolean(
+      link?.openColumnId && link.openColumnId === columnId
+    );
+
+    if (
+      isIssueOpenerColumn &&
+      link &&
+      link.twoWaySync &&
+      link.installationId &&
+      link.installationId !== "public"
+    ) {
+      const kanbanUrl = buildKanbanTaskUrl({
+        boardId: link.boardId,
+        topicId: link.topicId,
+        columnId,
+        taskId: task.id,
+      });
+      const issueBody = composeGitHubIssueBody({
+        description: "",
+        subtasks: [],
+        due,
+        priority: "medium",
+        kanbanUrl,
+      });
+      const createdIssue = await createGitHubIssue({
+        installationId: link.installationId,
+        owner: link.repoOwner,
+        repo: link.repoName,
+        title: name.trim(),
+        body: issueBody,
+      });
+      if (createdIssue) {
+        task = await db.task.update({
+          where: { id: task.id },
+          data: {
+            githubIssueId: String(createdIssue.id),
+            githubIssueNumber: createdIssue.number,
+            githubIssueUrl: createdIssue.html_url,
+            githubState: createdIssue.state,
+            githubItemType: "issue",
+            githubRepoFullName: link.repoFullName,
+          },
+          omit: TASK_OMIT,
+          include: TASK_INCLUDE,
+        });
+      }
+    }
 
     return NextResponse.json({ task });
   } catch (error) {

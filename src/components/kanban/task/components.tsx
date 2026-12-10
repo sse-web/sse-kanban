@@ -49,8 +49,15 @@ export const TaskAssignees = ({
 }) => {
   if (!assignees || assignees.length === 0) return null;
 
-  const displayAssignees = assignees.slice(0, 3).reverse();
-  const extraCount = assignees.length - 3;
+  const seenUsers = new Set<string>();
+  const uniqueAssignees = assignees.filter((a) => {
+    const key = a.user?.id || a.id;
+    if (seenUsers.has(key)) return false;
+    seenUsers.add(key);
+    return true;
+  });
+  const displayAssignees = uniqueAssignees.slice(0, 3).reverse();
+  const extraCount = uniqueAssignees.length - 3;
 
   return (
     <div

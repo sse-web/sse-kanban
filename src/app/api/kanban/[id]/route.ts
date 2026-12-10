@@ -55,6 +55,8 @@ export async function GET(
                 repoFullName: true,
                 openColumnId: true,
                 doneColumnId: true,
+                prColumnId: true,
+                syncPullRequests: true,
                 autoSync: true,
                 includeClosed: true,
                 twoWaySync: true,
@@ -176,8 +178,40 @@ export async function POST(
     typeof body?.description === "string" ? body.description.trim() : null;
   const rawGithubUrl =
     typeof body?.githubRepoUrl === "string" ? body.githubRepoUrl.trim() : "";
+  const preferredInstallationId =
+    typeof body?.githubInstallationId === "string" &&
+    body.githubInstallationId.trim()
+      ? body.githubInstallationId.trim()
+      : null;
   const includeClosed = Boolean(body?.githubIncludeClosed);
   const twoWaySync = body?.githubTwoWaySync !== false;
+  const syncPullRequests = Boolean(body?.githubSyncPullRequests);
+
+  const rawColumns = Array.isArray(body?.columns)
+    ? (body.columns as unknown[])
+        .map((c) => (typeof c === "string" ? c.trim() : ""))
+        .filter(Boolean)
+    : [];
+  const columnTitles =
+    rawColumns.length > 0 ? rawColumns.slice(0, 12) : ["To Do", "In Progress", "Done"];
+  const openColumnIndex =
+    typeof body?.openColumnIndex === "number" &&
+    body.openColumnIndex >= 0 &&
+    body.openColumnIndex < columnTitles.length
+      ? body.openColumnIndex
+      : 0;
+  const doneColumnIndex =
+    typeof body?.doneColumnIndex === "number" &&
+    body.doneColumnIndex >= 0 &&
+    body.doneColumnIndex < columnTitles.length
+      ? body.doneColumnIndex
+      : columnTitles.length - 1;
+  const prColumnIndex =
+    typeof body?.prColumnIndex === "number" &&
+    body.prColumnIndex >= 0 &&
+    body.prColumnIndex < columnTitles.length
+      ? body.prColumnIndex
+      : openColumnIndex;
 
   let resolvedGh: {
     mode: "app" | "public";
@@ -200,6 +234,7 @@ export async function POST(
       userId: session.user.id,
       owner: parsed.owner,
       repo: parsed.repo,
+      preferredInstallationId,
     });
     if (!lookup.found) {
       return NextResponse.json(
@@ -236,11 +271,7 @@ export async function POST(
       userId: session.user.id,
       boardId,
       columns: {
-        create: [
-          { title: "To Do", position: 0 },
-          { title: "In Progress", position: 1 },
-          { title: "Done", position: 2 },
-        ],
+        create: columnTitles.map((title, idx) => ({ title, position: idx })),
       },
     },
     include: {
@@ -258,8 +289,17 @@ export async function POST(
         repoOwner: resolvedGh.repoOwner,
         repoName: resolvedGh.repoName,
         repoFullName: resolvedGh.repoFullName,
-        openColumnId: topic.columns[0]?.id ?? null,
-        doneColumnId: topic.columns[topic.columns.length - 1]?.id ?? null,
+        openColumnId: topic.columns[openColumnIndex]?.id ?? topic.columns[0]?.id ?? null,
+        doneColumnId:
+          topic.columns[doneColumnIndex]?.id ??
+          topic.columns[topic.columns.length - 1]?.id ??
+          null,
+        prColumnId:
+          topic.columns[prColumnIndex]?.id ??
+          topic.columns[openColumnIndex]?.id ??
+          topic.columns[0]?.id ??
+          null,
+        syncPullRequests,
         autoSync: true,
         includeClosed,
         twoWaySync: resolvedGh.mode === "app" ? twoWaySync : false,

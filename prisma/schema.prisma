@@ -151,10 +151,19 @@ model Task {
   githubIssueNumber     Int?
   githubIssueUrl        String?
   githubState           String?
+  githubItemType        String?
   githubRepoFullName    String?
   githubMilestoneNumber Int?
   githubMilestoneTitle  String?
   githubAssignees       String[]
+  githubLocked          Boolean   @default(false)
+  githubLockReason      String?
+  notificationsMuted    Boolean   @default(false)
+  githubPrMerged        Boolean   @default(false)
+  githubPrDraft         Boolean   @default(false)
+  githubPrHeadBranch    String?
+  githubPrBaseBranch    String?
+  githubLinkedPrs       Json?
 
   reporterId String
   reporter   User   @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
@@ -286,6 +295,8 @@ model GithubRepoLink {
   repoFullName     String
   openColumnId     String?   @db.ObjectId
   doneColumnId     String?   @db.ObjectId
+  prColumnId       String?   @db.ObjectId
+  syncPullRequests Boolean   @default(false)
   autoSync         Boolean   @default(true)
   includeClosed    Boolean   @default(false)
   twoWaySync       Boolean   @default(true)

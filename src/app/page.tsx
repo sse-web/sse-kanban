@@ -75,11 +75,22 @@ export default function HomePage() {
   const [visibility, setVisibility] = useState<"public" | "private" | "unlisted">(
     "public"
   );
+  const [createStep, setCreateStep] = useState<1 | 2>(1);
+  const [initialColumns, setInitialColumns] = useState<string[]>([
+    "To Do",
+    "In Progress",
+    "Done",
+  ]);
+  const [newColDraft, setNewColDraft] = useState("");
+  const [openColumnIndex, setOpenColumnIndex] = useState(0);
+  const [doneColumnIndex, setDoneColumnIndex] = useState(2);
+  const [prColumnIndex, setPrColumnIndex] = useState(0);
   const [githubRepoMode, setGithubRepoMode] = useState<"none" | "custom" | string>("none");
   const [githubRepoUrl, setGithubRepoUrl] = useState("");
   const [githubInstallationId, setGithubInstallationId] = useState<string>("");
   const [githubIncludeClosed, setGithubIncludeClosed] = useState(false);
   const [githubTwoWaySync, setGithubTwoWaySync] = useState(true);
+  const [githubSyncPullRequests, setGithubSyncPullRequests] = useState(false);
   const [needsGithubInstall, setNeedsGithubInstall] = useState(false);
   const [githubRepos, setGithubRepos] = useState<
     Array<{
@@ -109,6 +120,8 @@ export default function HomePage() {
       params.get("githubConnected") === "1"
     ) {
       setShowCreate(true);
+      setBoardType("board");
+      setCreateStep(2);
       if (params.get("githubConnected") === "1") {
         toast.success("GitHub App connected! Pick or paste a repository below.");
       }
@@ -168,10 +181,30 @@ export default function HomePage() {
       .catch(() => setSocketHealthy("offline"));
   }, []);
 
-  async function handleCreateBoard(e: React.FormEvent) {
-    e.preventDefault();
+  function resetCreateModal() {
+    setShowCreate(false);
+    setCreateStep(1);
+    setName("");
+    setDescription("");
+    setBoardType("board");
+    setVisibility("public");
+    setInitialColumns(["To Do", "In Progress", "Done"]);
+    setNewColDraft("");
+    setOpenColumnIndex(0);
+    setDoneColumnIndex(2);
+    setPrColumnIndex(0);
+    setGithubRepoMode("none");
+    setGithubRepoUrl("");
+    setGithubInstallationId("");
+    setGithubIncludeClosed(false);
+    setGithubTwoWaySync(true);
+    setGithubSyncPullRequests(false);
+    setNeedsGithubInstall(false);
+  }
+
+  async function submitCreateBoard(skipGithub = false) {
     const activeGithubUrl =
-      boardType === "board" && githubRepoMode !== "none"
+      !skipGithub && boardType === "board" && githubRepoMode !== "none"
         ? githubRepoUrl.trim()
         : "";
 
@@ -179,6 +212,14 @@ export default function HomePage() {
       toast.error("Enter a board name.");
       return;
     }
+
+    const cleanedCols = initialColumns.map((c) => c.trim()).filter(Boolean);
+    const finalCols =
+      cleanedCols.length > 0 ? cleanedCols : ["To Do", "In Progress", "Done"];
+    const safeOpenIdx = Math.min(openColumnIndex, finalCols.length - 1);
+    const safeDoneIdx = Math.min(doneColumnIndex, finalCols.length - 1);
+    const safePrIdx = Math.min(prColumnIndex, finalCols.length - 1);
+
     setCreating(true);
     setNeedsGithubInstall(false);
     try {
@@ -191,6 +232,10 @@ export default function HomePage() {
           description: description.trim(),
           type: boardType,
           visibility,
+          columns: boardType === "board" ? finalCols : undefined,
+          openColumnIndex: boardType === "board" ? safeOpenIdx : undefined,
+          doneColumnIndex: boardType === "board" ? safeDoneIdx : undefined,
+          prColumnIndex: boardType === "board" ? safePrIdx : undefined,
           githubRepoUrl: activeGithubUrl || undefined,
           githubInstallationId:
             activeGithubUrl && githubInstallationId
@@ -198,6 +243,9 @@ export default function HomePage() {
               : undefined,
           githubIncludeClosed: activeGithubUrl ? githubIncludeClosed : false,
           githubTwoWaySync: activeGithubUrl ? githubTwoWaySync : false,
+          githubSyncPullRequests: activeGithubUrl
+            ? githubSyncPullRequests
+            : false,
         }),
       });
       const data = await res.json();
@@ -207,18 +255,12 @@ export default function HomePage() {
         return;
       }
       const ghSummary = data.githubSync
-        ? ` · Synced ${data.githubSync.totalIssues} GitHub issues`
+        ? ` · Synced ${data.githubSync.totalIssues} GitHub items`
         : "";
       toast.success(
         `Board "${data.board?.title || name.trim()}" created${ghSummary}`
       );
-      setShowCreate(false);
-      setName("");
-      setDescription("");
-      setGithubRepoMode("none");
-      setGithubRepoUrl("");
-      setGithubInstallationId("");
-      setNeedsGithubInstall(false);
+      resetCreateModal();
       if (data.url) {
         router.push(data.url);
       } else {
@@ -227,6 +269,19 @@ export default function HomePage() {
     } finally {
       setCreating(false);
     }
+  }
+
+  async function handleCreateBoard(e: React.FormEvent) {
+    e.preventDefault();
+    if (boardType === "board" && createStep === 1) {
+      if (name.trim().length < 2) {
+        toast.error("Enter a board name (at least 2 characters).");
+        return;
+      }
+      setCreateStep(2);
+      return;
+    }
+    await submitCreateBoard(false);
   }
 
   function handleOpenBoardCardMenu(
@@ -740,7 +795,9 @@ export default function HomePage() {
 
                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-slate-400/25 pt-3">
                       <span className="text-xs font-bold text-[#637381]">
-                        {board.columnCount} cols · {board.taskCount} tasks
+                        {board.type === "topic"
+                          ? `${board.topicCount} ${board.topicCount === 1 ? "topic" : "topics"}`
+                          : `${board.columnCount} ${board.columnCount === 1 ? "col" : "cols"} · ${board.taskCount} ${board.taskCount === 1 ? "task" : "tasks"}`}
                       </span>
                       <Link
                         href={board.url}
@@ -772,237 +829,452 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Create Board Modal */}
+      {/* Create Board Modal (2-Step Wizard for Direct Boards) */}
       {showCreate && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#141a21]/55 p-4 backdrop-blur-xs"
-          onClick={() => setShowCreate(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) resetCreateModal();
+          }}
         >
           <div
-            className="w-full max-w-md rounded-[20px] bg-white p-5.5 shadow-2xl"
+            className="w-full max-w-lg rounded-[20px] bg-white p-5.5 shadow-2xl"
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
-                Create New Kanban Board
-              </h2>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#1c252e]">
+                  Create New Kanban Board
+                </h2>
+                {boardType === "board" && (
+                  <div className="mt-1 flex items-center gap-2 text-[0.72rem] font-bold">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
+                        createStep === 1
+                          ? "bg-[#00a76f]/15 text-[#007867]"
+                          : "bg-[#f4f6f8] text-[#637381]"
+                      }`}
+                    >
+                      1. Details
+                    </span>
+                    <span className="text-[#919eab]">→</span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
+                        createStep === 2
+                          ? "bg-[#00a76f]/15 text-[#007867]"
+                          : "bg-[#f4f6f8] text-[#637381]"
+                      }`}
+                    >
+                      2. Columns &amp; GitHub (Optional)
+                    </span>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setShowCreate(false)}
+                onClick={resetCreateModal}
                 className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] bg-[#f4f6f8] text-[#637381] transition hover:text-[#1c252e]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateBoard} className="flex max-h-[78vh] flex-col gap-3.5 overflow-y-auto pr-0.5">
-              <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                Board Name{" "}
-                {boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim()
-                  ? "(auto-filled from repo if blank)"
-                  : "*"}
-                <input
-                  required={!(boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim())}
-                  minLength={
-                    boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim()
-                      ? undefined
-                      : 2
-                  }
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={
-                    boardType === "board" && githubRepoMode !== "none" && githubRepoUrl.trim()
-                      ? "Leave blank to use repository name"
-                      : "e.g. SSE Product Roadmap"
-                  }
-                  className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
-                />
-              </label>
 
-              <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                Description
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Optional summary of this board..."
-                  className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
-                />
-              </label>
+            <form
+              onSubmit={handleCreateBoard}
+              className="flex max-h-[76vh] flex-col gap-3.5 overflow-y-auto pr-0.5"
+            >
+              {createStep === 1 ? (
+                <>
+                  <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                    Board Name *
+                    <input
+                      required
+                      minLength={2}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. SSE Product Roadmap"
+                      className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+                    />
+                  </label>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                  <span>Layout Type</span>
-                  <CustomDropdown
-                    value={boardType}
-                    onChange={(val) => {
-                      const next = val === "topic" ? "topic" : "board";
-                      setBoardType(next);
-                      if (next === "topic") {
-                        setGithubRepoMode("none");
-                        setGithubRepoUrl("");
-                        setGithubInstallationId("");
-                        setNeedsGithubInstall(false);
-                      }
-                    }}
-                    options={[
-                      {
-                        value: "board",
-                        label: "Direct Kanban Board",
-                        description: "Single board with columns & optional GitHub repo",
-                      },
-                      {
-                        value: "topic",
-                        label: "Multi-Topic Workspace",
-                        description: "Multiple topics inside one workspace",
-                      },
-                    ]}
-                  />
-                </div>
+                  <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                    Description
+                    <textarea
+                      rows={2}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Optional summary of this board..."
+                      className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+                    />
+                  </label>
 
-                <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                  <span>Visibility</span>
-                  <CustomDropdown
-                    value={visibility}
-                    onChange={(val) =>
-                      setVisibility(
-                        val === "private" || val === "unlisted" ? val : "public"
-                      )
-                    }
-                    options={[
-                      { value: "public", label: "Public", description: "Visible on /u/username (read-only)" },
-                      { value: "private", label: "Private", description: "Only owner & invited people" },
-                      { value: "unlisted", label: "Unlisted", description: "Anyone with link can view" },
-                    ]}
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                      <span>Layout Type</span>
+                      <CustomDropdown
+                        value={boardType}
+                        onChange={(val) => {
+                          const next = val === "topic" ? "topic" : "board";
+                          setBoardType(next);
+                          if (next === "topic") {
+                            setCreateStep(1);
+                            setGithubRepoMode("none");
+                            setGithubRepoUrl("");
+                            setGithubInstallationId("");
+                          }
+                        }}
+                        options={[
+                          {
+                            value: "board",
+                            label: "Direct Kanban Board",
+                            description: "2-step setup with optional GitHub sync",
+                          },
+                          {
+                            value: "topic",
+                            label: "Multi-Topic Workspace",
+                            description: "Multiple topics (each can link its own repo)",
+                          },
+                        ]}
+                      />
+                    </div>
 
-              {/* GitHub Repository Dropdown: ONLY shown when creating a Direct Kanban Board */}
-              {boardType === "board" && (
-                <div className="space-y-2.5 rounded-2xl border border-slate-400/25 bg-[#f9fafb] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1c252e]">
-                      <GitBranch className="h-3.5 w-3.5 text-[#00a76f]" />
-                      GitHub Repository (Optional)
-                    </span>
-                    <a
-                      href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
-                      className="text-[0.7rem] font-bold text-[#00a76f] no-underline hover:underline"
-                    >
-                      {githubRepos.length > 0 ? "Manage GitHub App" : "Install GitHub App"}
-                    </a>
+                    <div className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
+                      <span>Visibility</span>
+                      <CustomDropdown
+                        value={visibility}
+                        onChange={(val) =>
+                          setVisibility(
+                            val === "private" || val === "unlisted"
+                              ? val
+                              : "public"
+                          )
+                        }
+                        options={[
+                          {
+                            value: "public",
+                            label: "Public",
+                            description: "Visible on /u/username (read-only)",
+                          },
+                          {
+                            value: "private",
+                            label: "Private",
+                            description: "Only owner & invited people",
+                          },
+                          {
+                            value: "unlisted",
+                            label: "Unlisted",
+                            description: "Anyone with link can view",
+                          },
+                        ]}
+                      />
+                    </div>
                   </div>
 
-                  <CustomDropdown
-                    value={githubRepoMode}
-                    searchable
-                    searchPlaceholder="Search GitHub repos..."
-                    onChange={(val) => {
-                      setGithubRepoMode(val);
-                      setNeedsGithubInstall(false);
-                      if (val === "none") {
-                        setGithubRepoUrl("");
-                        setGithubInstallationId("");
-                      } else if (val === "custom") {
-                        setGithubRepoUrl("");
-                        setGithubInstallationId("");
-                      } else {
-                        const picked = githubRepos.find((r) => r.fullName === val);
-                        setGithubRepoUrl(val);
-                        setGithubInstallationId(picked?.installationId || "");
-                        if (picked) {
-                          if (!name.trim()) setName(picked.name);
-                          if (!description.trim() && picked.description) {
-                            setDescription(picked.description);
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={resetCreateModal}
+                      className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
+                    >
+                      Cancel
+                    </button>
+                    {boardType === "board" ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={creating || name.trim().length < 2}
+                          onClick={() => void submitCreateBoard(true)}
+                          className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-[#f4f6f8] px-3.5 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-slate-200/70 disabled:opacity-50"
+                        >
+                          Skip &amp; Create Blank
+                        </button>
+                        <button
+                          type="submit"
+                          className="cursor-pointer rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#00a76f]"
+                        >
+                          Next: Columns &amp; GitHub →
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={creating}
+                        className="cursor-pointer rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#00a76f] disabled:opacity-55"
+                      >
+                        {creating ? "Creating..." : "Create Workspace"}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Step 2: Initial Columns */}
+                  <div className="space-y-2 rounded-2xl border border-slate-400/20 bg-[#f9fafb] p-3">
+                    <div className="text-xs font-extrabold text-[#1c252e]">
+                      Initial Columns ({initialColumns.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {initialColumns.map((col, idx) => (
+                        <span
+                          key={`${col}-${idx}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-400/30 bg-white px-2.5 py-1 text-xs font-bold text-[#1c252e]"
+                        >
+                          {col}
+                          {initialColumns.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = initialColumns.filter(
+                                  (_, i) => i !== idx
+                                );
+                                setInitialColumns(next);
+                                setOpenColumnIndex((p) =>
+                                  Math.min(p, next.length - 1)
+                                );
+                                setDoneColumnIndex((p) =>
+                                  Math.min(p, next.length - 1)
+                                );
+                                setPrColumnIndex((p) =>
+                                  Math.min(p, next.length - 1)
+                                );
+                              }}
+                              className="ml-0.5 cursor-pointer border-none bg-transparent text-[#919eab] hover:text-[#b71d18]"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={newColDraft}
+                        onChange={(e) => setNewColDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const t = newColDraft.trim();
+                            if (t && initialColumns.length < 10) {
+                              setInitialColumns([...initialColumns, t]);
+                              setNewColDraft("");
+                            }
+                          }
+                        }}
+                        placeholder="Add another column (e.g. Review, PRs)..."
+                        className="min-w-0 flex-1 rounded-[9px] border border-slate-400/30 bg-white px-2.5 py-1.5 text-xs text-[#1c252e] outline-none focus:border-[#00a76f]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const t = newColDraft.trim();
+                          if (t && initialColumns.length < 10) {
+                            setInitialColumns([...initialColumns, t]);
+                            setNewColDraft("");
+                          }
+                        }}
+                        className="cursor-pointer rounded-[9px] border border-slate-400/35 bg-white px-3 py-1.5 text-xs font-bold text-[#1c252e] hover:bg-[#f4f6f8]"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Step 2: Optional GitHub Repository Setup */}
+                  <div className="space-y-2.5 rounded-2xl border border-slate-400/25 bg-[#f9fafb] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1c252e]">
+                        <GitBranch className="h-3.5 w-3.5 text-[#00a76f]" />
+                        GitHub Repository (Optional)
+                      </span>
+                      <a
+                        href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
+                        className="text-[0.7rem] font-bold text-[#00a76f] no-underline hover:underline"
+                      >
+                        {githubRepos.length > 0
+                          ? "Manage GitHub App"
+                          : "Install GitHub App"}
+                      </a>
+                    </div>
+
+                    <CustomDropdown
+                      value={githubRepoMode}
+                      searchable
+                      searchPlaceholder="Search GitHub repos..."
+                      onChange={(val) => {
+                        setGithubRepoMode(val);
+                        setNeedsGithubInstall(false);
+                        if (val === "none" || val === "custom") {
+                          setGithubRepoUrl("");
+                          setGithubInstallationId("");
+                        } else {
+                          const picked = githubRepos.find(
+                            (r) => r.fullName === val
+                          );
+                          setGithubRepoUrl(val);
+                          setGithubInstallationId(
+                            picked?.installationId || ""
+                          );
+                          if (picked) {
+                            if (!name.trim()) setName(picked.name);
+                            if (!description.trim() && picked.description) {
+                              setDescription(picked.description);
+                            }
                           }
                         }
-                      }
-                    }}
-                    options={[
-                      {
-                        value: "none",
-                        label: "None — Blank Kanban Board",
-                        description: "Create a normal board without GitHub",
-                      },
-                      {
-                        value: "custom",
-                        label: "Paste custom GitHub URL...",
-                        description: "Enter any https://github.com/owner/repo link",
-                      },
-                      ...githubRepos.map((r) => ({
-                        value: r.fullName,
-                        label: r.fullName,
-                        description: r.description,
-                        badge: `${r.openIssuesCount} open`,
-                      })),
-                    ]}
-                  />
-
-                  {githubRepoMode === "custom" && (
-                    <input
-                      type="text"
-                      value={githubRepoUrl}
-                      onChange={(e) => {
-                        setGithubRepoUrl(e.target.value);
-                        setGithubInstallationId("");
-                        setNeedsGithubInstall(false);
                       }}
-                      placeholder="https://github.com/owner/repo or owner/repo"
-                      className="w-full rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+                      options={[
+                        {
+                          value: "none",
+                          label: "None — Blank Kanban Board",
+                          description: "Skip GitHub integration for now",
+                        },
+                        {
+                          value: "custom",
+                          label: "Paste custom GitHub URL...",
+                          description: "Enter https://github.com/owner/repo",
+                        },
+                        ...githubRepos.map((r) => ({
+                          value: r.fullName,
+                          label: r.fullName,
+                          description: r.description,
+                          badge: `${r.openIssuesCount} open`,
+                        })),
+                      ]}
                     />
-                  )}
 
-                  {githubRepoMode !== "none" && githubRepoUrl.trim() && (
-                    <div className="space-y-1.5 pt-1 text-[0.72rem] text-[#454f5b]">
-                      <label className="flex items-center gap-2 font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={githubTwoWaySync}
-                          onChange={(e) => setGithubTwoWaySync(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-[#00a76f]"
-                        />
-                        Two-way sync (edits, dates, labels, subtasks &amp; comments update GitHub)
-                      </label>
-                      <label className="flex items-center gap-2 font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={githubIncludeClosed}
-                          onChange={(e) => setGithubIncludeClosed(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-[#00a76f]"
-                        />
-                        Also import closed issues
-                      </label>
-                    </div>
-                  )}
+                    {githubRepoMode === "custom" && (
+                      <input
+                        type="text"
+                        value={githubRepoUrl}
+                        onChange={(e) => {
+                          setGithubRepoUrl(e.target.value);
+                          setGithubInstallationId("");
+                          setNeedsGithubInstall(false);
+                        }}
+                        placeholder="https://github.com/owner/repo or owner/repo"
+                        className="w-full rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
+                      />
+                    )}
 
-                  {needsGithubInstall && (
-                    <a
-                      href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1c252e] px-3 py-1.5 text-[0.72rem] font-bold text-white no-underline hover:bg-[#00a76f]"
+                    {githubRepoMode !== "none" && githubRepoUrl.trim() && (
+                      <div className="space-y-2.5 pt-1">
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div className="flex flex-col gap-1 text-[0.72rem] font-bold text-[#454f5b]">
+                            <span>Issue Opener Column</span>
+                            <CustomDropdown
+                              value={String(openColumnIndex)}
+                              onChange={(v) => setOpenColumnIndex(Number(v))}
+                              options={initialColumns.map((c, idx) => ({
+                                value: String(idx),
+                                label: c,
+                              }))}
+                            />
+                            <span className="text-[0.65rem] font-normal text-[#637381]">
+                              Only tasks created here auto-open a GitHub issue.
+                            </span>
+                          </div>
+
+                          <div className="flex flex-col gap-1 text-[0.72rem] font-bold text-[#454f5b]">
+                            <span>Closed / Done Column</span>
+                            <CustomDropdown
+                              value={String(doneColumnIndex)}
+                              onChange={(v) => setDoneColumnIndex(Number(v))}
+                              options={initialColumns.map((c, idx) => ({
+                                value: String(idx),
+                                label: c,
+                              }))}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 text-[0.72rem] text-[#454f5b]">
+                          <label className="flex items-center gap-2 font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={githubSyncPullRequests}
+                              onChange={(e) =>
+                                setGithubSyncPullRequests(e.target.checked)
+                              }
+                              className="h-3.5 w-3.5 accent-[#00a76f]"
+                            />
+                            Sync &amp; manage Pull Requests on this board
+                          </label>
+
+                          {githubSyncPullRequests && (
+                            <div className="pl-5">
+                              <CustomDropdown
+                                value={String(prColumnIndex)}
+                                onChange={(v) => setPrColumnIndex(Number(v))}
+                                options={initialColumns.map((c, idx) => ({
+                                  value: String(idx),
+                                  label: `PR Column: ${c}`,
+                                }))}
+                              />
+                            </div>
+                          )}
+
+                          <label className="flex items-center gap-2 font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={githubTwoWaySync}
+                              onChange={(e) =>
+                                setGithubTwoWaySync(e.target.checked)
+                              }
+                              className="h-3.5 w-3.5 accent-[#00a76f]"
+                            />
+                            Two-way sync (edits, dates, labels, subtasks &amp; comments)
+                          </label>
+
+                          <label className="flex items-center gap-2 font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={githubIncludeClosed}
+                              onChange={(e) =>
+                                setGithubIncludeClosed(e.target.checked)
+                              }
+                              className="h-3.5 w-3.5 accent-[#00a76f]"
+                            />
+                            Also import closed issues / PRs
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {needsGithubInstall && (
+                      <a
+                        href="/api/github/connect?returnTo=%2F%3FcreateWithGithub%3D1"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1c252e] px-3 py-1.5 text-[0.72rem] font-bold text-white no-underline hover:bg-[#00a76f]"
+                      >
+                        <GitBranch className="h-3.5 w-3.5" />
+                        Install GitHub App for Private Repo Access
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="mt-1.5 flex items-center justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setCreateStep(1)}
+                      className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
                     >
-                      <GitBranch className="h-3.5 w-3.5" />
-                      Install GitHub App for Private Repo Access
-                    </a>
-                  )}
-                </div>
+                      ← Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={creating}
+                      className="cursor-pointer rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#00a76f] disabled:opacity-55"
+                    >
+                      {creating
+                        ? "Creating..."
+                        : githubRepoMode !== "none" && githubRepoUrl.trim()
+                          ? "Create & Sync Board"
+                          : "Create Board"}
+                    </button>
+                  </div>
+                </>
               )}
-
-              <div className="mt-1.5 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="cursor-pointer rounded-[10px] border border-slate-400/35 bg-white px-4 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="cursor-pointer rounded-[10px] bg-[#1c252e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#00a76f] disabled:opacity-55"
-                >
-                  {creating ? "Creating..." : "Create Board"}
-                </button>
-              </div>
             </form>
           </div>
         </div>

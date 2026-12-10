@@ -5,6 +5,23 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-10
+
+### Added
+- **2-Step Direct Board Wizard & Optional Topic GitHub Setup**: Creating a Direct Kanban Board on `/` now uses a clean 2-step flow (Step 1: Board Details → Step 2: Customizable Columns, Issue Opener & Done Column mapping, Pull Requests toggle, and optional GitHub Repository `CustomDropdown`). Multi-Topic Workspaces skip Step 2, and creating a Topic inside `/kanban/[boardId]` now includes an optional GitHub Repository dropdown.
+- **Strict Issue-Opener Column Rule & Manual "Create GitHub Issue" Button**: Tasks auto-create a GitHub Issue **only** when created directly inside the configured **Issue Opener** column (`link.openColumnId`). Tasks created in other columns stay local Kanban tasks (even if later dragged into the Issue Opener column) and display a manual **Create GitHub Issue** button (`POST /api/kanban/tasks/github-issue`) inside the task drawer.
+- **GitHub Issue Deep-Links (`?column=...&task=...`)**: Every GitHub issue created or synced from SSE Kanban includes a `[Click here to open in SSE Kanban ↗]` link pointing to `/kanban/[boardId]/[topicId]?column=[columnId]&task=[taskId]`. Opening that link automatically opens the exact task drawer and scrolls the card into view. Task **Copy task link** also copies this direct deep-link.
+- **Lock / Unlock GitHub Issues & Mute Notifications**: Added `POST /api/kanban/tasks/github-controls` and Overview drawer controls to lock/unlock GitHub issues or PRs (with custom lock reason selector) and disable/mute task notifications (`notificationsMuted`).
+- **Pull Requests Sync, Management & Attached PRs on Issues**:
+  - Added optional Pull Request syncing (`syncPullRequests`, `prColumnId`, `pull_request` webhook events) with `PR #123` badges, `Draft`/`Open`/`Merged`/`Closed` states, `head → base` branch indicators, and in-drawer **Merge PR** (Squash / Merge commit / Rebase), **Close PR**, and **Reopen PR** controls.
+  - GitHub Issues automatically detect and display their **Attached Pull Requests** (combining timeline cross-references and PR body `#N` references) with live refresh, status pills, GitHub links, and a 1-click **Manage** button when the PR is synced on the board.
+- **Smart History-Aware Back Buttons (`BackButton`)**: Replaced hardcoded Home links across Kanban boards, topic pages, `/u/[username]`, `/privacy`, and `/terms` with a history-aware back button that navigates 1 page back (`router.back()`) with smart parent-page fallback (`/kanban/[boardId]` or `/`).
+
+### Fixed
+- **Mobile Board Header Layout**: Redesigned `BoardHeader` into a balanced mobile layout with `[←] Title [⋮]` anchored cleanly on the top row and the GitHub repo pill + `Fixed column` toggle aligned on a compact secondary utility row.
+- **Multi-Topic Card Count Display**: Multi-Topic cards on `/` and `/u/[username]` now display the topic count (`X topics`) instead of aggregated column/task counts, while Direct Board cards show `X cols · Y tasks` with proper singular/plural labels.
+- **Deduplicated Task Card Avatars**: Deduplicated `TaskAssignees` by `user.id` so identical user avatars never double-render on a card.
+
 ## [2.6.1] - 2026-12-09
 
 ### Fixed

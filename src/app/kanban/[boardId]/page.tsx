@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
+import { BackButton } from "@/components/others/back-button";
+import { CustomDropdown } from "@/components/others/custom-dropdown";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
 import {
@@ -77,6 +79,23 @@ export default function BoardTopicsPage() {
 
   const [topicName, setTopicName] = useState("");
   const [topicDesc, setTopicDesc] = useState("");
+  const [topicGhMode, setTopicGhMode] = useState<string>("none");
+  const [topicGhUrl, setTopicGhUrl] = useState("");
+  const [topicGhInstId, setTopicGhInstId] = useState("");
+  const [topicGhSyncPrs, setTopicGhSyncPrs] = useState(false);
+  const [topicGhTwoWay, setTopicGhTwoWay] = useState(true);
+  const [topicGhClosed, setTopicGhClosed] = useState(false);
+  const [topicOpenColIdx, setTopicOpenColIdx] = useState(0);
+  const [topicDoneColIdx, setTopicDoneColIdx] = useState(2);
+  const [githubRepos, setGithubRepos] = useState<
+    Array<{
+      fullName: string;
+      name: string;
+      description: string | null;
+      installationId: string;
+      openIssuesCount: number;
+    }>
+  >([]);
   const [creating, setCreating] = useState(false);
 
   const loadBoard = useCallback(async () => {
@@ -108,12 +127,26 @@ export default function BoardTopicsPage() {
     void loadBoard();
   }, [loadBoard]);
 
+  useEffect(() => {
+    if (!showCreate) return;
+    fetch("/api/github/repos", { cache: "no-store", credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.repositories)) setGithubRepos(d.repositories);
+      })
+      .catch(() => {});
+  }, [showCreate]);
+
   const canEdit = Boolean(board?.access?.canEdit);
   const canManage = Boolean(board?.access?.canManage);
 
   async function handleCreateTopic(e: React.FormEvent) {
     e.preventDefault();
-    if (!topicName.trim()) return;
+    const activeGhUrl = topicGhMode !== "none" ? topicGhUrl.trim() : "";
+    if (!topicName.trim() && !activeGhUrl) {
+      toast.error("Enter a topic name.");
+      return;
+    }
     setCreating(true);
     try {
       const res = await fetch(`/api/kanban/${boardId}`, {
@@ -123,6 +156,14 @@ export default function BoardTopicsPage() {
         body: JSON.stringify({
           name: topicName.trim(),
           description: topicDesc.trim() || null,
+          githubRepoUrl: activeGhUrl || undefined,
+          githubInstallationId:
+            activeGhUrl && topicGhInstId ? topicGhInstId : undefined,
+          githubSyncPullRequests: activeGhUrl ? topicGhSyncPrs : false,
+          githubTwoWaySync: activeGhUrl ? topicGhTwoWay : false,
+          githubIncludeClosed: activeGhUrl ? topicGhClosed : false,
+          openColumnIndex: topicOpenColIdx,
+          doneColumnIndex: topicDoneColIdx,
         }),
       });
       const data = await res.json();
@@ -130,10 +171,14 @@ export default function BoardTopicsPage() {
         toast.error(data.message || "Could not create topic.");
         return;
       }
-      toast.success(`Topic "${topicName.trim()}" created`);
+      toast.success(`Topic "${data.topic?.name || topicName.trim()}" created`);
       setShowCreate(false);
       setTopicName("");
       setTopicDesc("");
+      setTopicGhMode("none");
+      setTopicGhUrl("");
+      setTopicGhInstId("");
+      setTopicGhSyncPrs(false);
       if (data.url) router.push(data.url);
       else await loadBoard();
     } finally {
@@ -250,13 +295,11 @@ export default function BoardTopicsPage() {
     <div className="min-h-screen bg-[radial-gradient(circle_at_12%_0%,rgba(0,167,111,0.08),transparent_36%),#ffffff] text-[#1c252e]">
       <header className="sticky top-0 z-30 border-b border-slate-400/20 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] no-underline transition hover:bg-[#f4f6f8]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            All Boards
-          </Link>
+          <BackButton
+            fallbackHref="/"
+            label="Back"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
+          />
           <div className="flex items-center gap-2">
             {board && !canEdit && (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-bold text-[#454f5b]">
@@ -473,12 +516,17 @@ export default function BoardTopicsPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateTopic} className="flex flex-col gap-3.5">
+            <form onSubmit={handleCreateTopic} className="flex max-h-[76vh] flex-col gap-3.5 overflow-y-auto pr-0.5">
               <label className="flex flex-col gap-1.5 text-xs font-bold text-[#454f5b]">
-                Topic Name *
+                Topic Name{" "}
+                {topicGhMode !== "none" && topicGhUrl.trim()
+                  ? "(auto-filled from repo if blank)"
+                  : "*"}
                 <input
-                  required
-                  minLength={2}
+                  required={!(topicGhMode !== "none" && topicGhUrl.trim())}
+                  minLength={
+                    topicGhMode !== "none" && topicGhUrl.trim() ? undefined : 2
+                  }
                   value={topicName}
                   onChange={(e) => setTopicName(e.target.value)}
                   placeholder="e.g. Sprint 14"
@@ -495,6 +543,136 @@ export default function BoardTopicsPage() {
                   className="rounded-[10px] border border-slate-400/35 bg-white px-3 py-2.5 text-sm font-normal text-[#1c252e] outline-none focus:border-[#00a76f]"
                 />
               </label>
+
+              {/* Optional GitHub Repository Dropdown for Topic */}
+              <div className="space-y-2 rounded-2xl border border-slate-400/25 bg-[#f9fafb] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1c252e]">
+                    <GitBranch className="h-3.5 w-3.5 text-[#00a76f]" />
+                    GitHub Repository (Optional)
+                  </span>
+                  <a
+                    href={`/api/github/connect?boardId=${encodeURIComponent(
+                      boardId
+                    )}&returnTo=${encodeURIComponent(`/kanban/${boardId}`)}`}
+                    className="text-[0.7rem] font-bold text-[#00a76f] no-underline hover:underline"
+                  >
+                    {githubRepos.length > 0
+                      ? "Manage GitHub App"
+                      : "Install GitHub App"}
+                  </a>
+                </div>
+
+                <CustomDropdown
+                  value={topicGhMode}
+                  searchable
+                  searchPlaceholder="Search repositories..."
+                  onChange={(val) => {
+                    setTopicGhMode(val);
+                    if (val === "none" || val === "custom") {
+                      setTopicGhUrl("");
+                      setTopicGhInstId("");
+                    } else {
+                      const picked = githubRepos.find((r) => r.fullName === val);
+                      setTopicGhUrl(val);
+                      setTopicGhInstId(picked?.installationId || "");
+                      if (picked && !topicName.trim()) {
+                        setTopicName(picked.name);
+                      }
+                    }
+                  }}
+                  options={[
+                    {
+                      value: "none",
+                      label: "None — Blank Topic",
+                      description: "Create topic without GitHub",
+                    },
+                    {
+                      value: "custom",
+                      label: "Paste custom GitHub URL...",
+                      description: "Enter https://github.com/owner/repo",
+                    },
+                    ...githubRepos.map((r) => ({
+                      value: r.fullName,
+                      label: r.fullName,
+                      description: r.description,
+                      badge: `${r.openIssuesCount} open`,
+                    })),
+                  ]}
+                />
+
+                {topicGhMode === "custom" && (
+                  <input
+                    type="text"
+                    value={topicGhUrl}
+                    onChange={(e) => {
+                      setTopicGhUrl(e.target.value);
+                      setTopicGhInstId("");
+                    }}
+                    placeholder="https://github.com/owner/repo or owner/repo"
+                    className="w-full rounded-[10px] border border-slate-400/35 bg-white px-3 py-2 text-xs text-[#1c252e] outline-none focus:border-[#00a76f]"
+                  />
+                )}
+
+                {topicGhMode !== "none" && topicGhUrl.trim() && (
+                  <div className="space-y-2 pt-1 text-[0.72rem] text-[#454f5b]">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1 font-bold">
+                        <span>Issue Opener</span>
+                        <CustomDropdown
+                          value={String(topicOpenColIdx)}
+                          onChange={(v) => setTopicOpenColIdx(Number(v))}
+                          options={[
+                            { value: "0", label: "To Do" },
+                            { value: "1", label: "In Progress" },
+                            { value: "2", label: "Done" },
+                          ]}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1 font-bold">
+                        <span>Done Column</span>
+                        <CustomDropdown
+                          value={String(topicDoneColIdx)}
+                          onChange={(v) => setTopicDoneColIdx(Number(v))}
+                          options={[
+                            { value: "0", label: "To Do" },
+                            { value: "1", label: "In Progress" },
+                            { value: "2", label: "Done" },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={topicGhSyncPrs}
+                        onChange={(e) => setTopicGhSyncPrs(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#00a76f]"
+                      />
+                      Sync &amp; manage Pull Requests
+                    </label>
+                    <label className="flex items-center gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={topicGhTwoWay}
+                        onChange={(e) => setTopicGhTwoWay(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#00a76f]"
+                      />
+                      Two-way sync
+                    </label>
+                    <label className="flex items-center gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={topicGhClosed}
+                        onChange={(e) => setTopicGhClosed(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#00a76f]"
+                      />
+                      Include closed issues / PRs
+                    </label>
+                  </div>
+                )}
+              </div>
+
               <div className="mt-1.5 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
