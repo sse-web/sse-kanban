@@ -1,7 +1,19 @@
 import type { Prisma, Subtask } from "@prisma/client";
 
+export interface IKanbanLinkedPr {
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  merged: boolean;
+  draft: boolean;
+  htmlUrl: string;
+  headRef?: string | null;
+  baseRef?: string | null;
+}
+
 export interface IKanbanAccess {
   boardId: string;
+  boardType: "board" | "topic";
   boardTitle: string;
   boardDescription: string;
   visibility: "public" | "private" | "unlisted";
@@ -32,6 +44,8 @@ export interface IKanbanGitHubLink {
   repoFullName: string;
   openColumnId: string | null;
   doneColumnId: string | null;
+  prColumnId: string | null;
+  syncPullRequests: boolean;
   autoSync: boolean;
   includeClosed: boolean;
   twoWaySync: boolean;

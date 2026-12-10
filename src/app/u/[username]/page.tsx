@@ -15,6 +15,7 @@ import {
   UserX,
 } from "lucide-react";
 import { getUserSession } from "@/context/session";
+import { BackButton } from "@/components/others/back-button";
 
 interface PublicProfileData {
   name: string;
@@ -97,12 +98,16 @@ export default function PublicUserBoardsPage() {
           </Link>
 
           <div className="flex items-center gap-2">
+            <BackButton
+              fallbackHref="/"
+              label="Back"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] hover:bg-[#f4f6f8]"
+            />
             {user ? (
               <Link
                 href="/"
-                className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] no-underline hover:bg-[#f4f6f8]"
+                className="hidden items-center gap-1.5 rounded-[10px] bg-[#1c252e] px-3.5 py-2 text-xs font-bold text-white no-underline hover:bg-[#00a76f] sm:inline-flex"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
                 My Workspace
               </Link>
             ) : (
@@ -245,7 +250,9 @@ export default function PublicUserBoardsPage() {
 
                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-slate-400/25 pt-3">
                       <span className="text-xs font-bold text-[#637381]">
-                        {board.columnCount} cols · {board.taskCount} tasks
+                        {board.type === "topic"
+                          ? `${board.topicCount} ${board.topicCount === 1 ? "topic" : "topics"}`
+                          : `${board.columnCount} ${board.columnCount === 1 ? "col" : "cols"} · ${board.taskCount} ${board.taskCount === 1 ? "task" : "tasks"}`}
                       </span>
                       <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f]">
                         View Board

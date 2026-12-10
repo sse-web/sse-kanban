@@ -26,6 +26,36 @@ export async function POST(req: NextRequest) {
       ? body.visibility
       : "public";
 
+  // Custom columns (Direct Board step 2)
+  const rawColumns = Array.isArray(body?.columns)
+    ? (body.columns as unknown[])
+        .map((c) => (typeof c === "string" ? c.trim() : ""))
+        .filter(Boolean)
+    : [];
+  const columnTitles =
+    rawColumns.length > 0 ? rawColumns.slice(0, 12) : ["To Do", "In Progress", "Done"];
+
+  const openColumnIndex =
+    typeof body?.openColumnIndex === "number" &&
+    body.openColumnIndex >= 0 &&
+    body.openColumnIndex < columnTitles.length
+      ? body.openColumnIndex
+      : 0;
+
+  const doneColumnIndex =
+    typeof body?.doneColumnIndex === "number" &&
+    body.doneColumnIndex >= 0 &&
+    body.doneColumnIndex < columnTitles.length
+      ? body.doneColumnIndex
+      : columnTitles.length - 1;
+
+  const prColumnIndex =
+    typeof body?.prColumnIndex === "number" &&
+    body.prColumnIndex >= 0 &&
+    body.prColumnIndex < columnTitles.length
+      ? body.prColumnIndex
+      : openColumnIndex;
+
   // Only link a GitHub repository at creation time when creating a Direct Kanban Board
   const rawGithubUrl =
     type === "board" && typeof body?.githubRepoUrl === "string"
@@ -38,6 +68,7 @@ export async function POST(req: NextRequest) {
       : null;
   const includeClosed = Boolean(body?.githubIncludeClosed);
   const twoWaySync = body?.githubTwoWaySync !== false;
+  const syncPullRequests = Boolean(body?.githubSyncPullRequests);
 
   let resolvedGh: {
     mode: "app" | "public";
@@ -88,9 +119,7 @@ export async function POST(req: NextRequest) {
       repoDescription: lookup.repo.description || null,
     };
 
-    if (!name) {
-      name = lookup.repo.name;
-    }
+    if (!name) name = lookup.repo.name;
     if (!description && lookup.repo.description) {
       description = lookup.repo.description;
     }
@@ -124,7 +153,6 @@ export async function POST(req: NextRequest) {
     repoFullName: string;
   } | null = null;
 
-  // Create default topic for direct boards OR whenever a GitHub link is supplied at creation
   if (type === "board") {
     const topic = await db.topic.create({
       data: {
@@ -134,23 +162,30 @@ export async function POST(req: NextRequest) {
         userId: session.user.id,
         boardId: board.id,
         columns: {
-          create: [
-            { title: "To Do", position: 0 },
-            { title: "In Progress", position: 1 },
-            { title: "Done", position: 2 },
-          ],
+          create: columnTitles.map((title, idx) => ({
+            title,
+            position: idx,
+          })),
         },
       },
       include: {
-        columns: { orderBy: { position: "asc" }, select: { id: true, title: true } },
+        columns: {
+          orderBy: { position: "asc" },
+          select: { id: true, title: true },
+        },
       },
     });
     defaultTopicId = topic.id;
     url = `/kanban/${board.id}/${topic.id}`;
 
     if (resolvedGh) {
-      const openColId = topic.columns[0]?.id ?? null;
-      const doneColId = topic.columns[topic.columns.length - 1]?.id ?? null;
+      const openColId = topic.columns[openColumnIndex]?.id ?? topic.columns[0]?.id ?? null;
+      const doneColId =
+        topic.columns[doneColumnIndex]?.id ??
+        topic.columns[topic.columns.length - 1]?.id ??
+        null;
+      const prColId =
+        topic.columns[prColumnIndex]?.id ?? openColId;
 
       await db.githubRepoLink.create({
         data: {
@@ -163,6 +198,8 @@ export async function POST(req: NextRequest) {
           repoFullName: resolvedGh.repoFullName,
           openColumnId: openColId,
           doneColumnId: doneColId,
+          prColumnId: prColId,
+          syncPullRequests,
           autoSync: true,
           includeClosed,
           twoWaySync: resolvedGh.mode === "app" ? twoWaySync : false,

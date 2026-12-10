@@ -32,6 +32,8 @@ export async function GET(
               repoFullName: true,
               openColumnId: true,
               doneColumnId: true,
+              prColumnId: true,
+              syncPullRequests: true,
               autoSync: true,
               includeClosed: true,
               twoWaySync: true,
@@ -79,6 +81,7 @@ export async function GET(
       ...topic,
       access: {
         boardId: access.boardId,
+        boardType: access.boardType,
         boardTitle: access.boardTitle,
         boardDescription: access.boardDescription,
         visibility: access.visibility,

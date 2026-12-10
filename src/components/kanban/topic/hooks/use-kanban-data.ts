@@ -7,6 +7,7 @@ import {
   applyMoveDelta,
   persistColumns,
   previewColumns,
+  setCurrentTask,
   setTopic,
 } from "@/store/slice/kanban";
 import type { IKanbanColumn, IKanbanMoveDelta } from "@/types";
@@ -18,6 +19,7 @@ export function useKanbanData(boardId: string, topicId: string) {
   const lastPreviewSeqRef = useRef(0);
   const autoSyncedTopicRef = useRef<string | null>(null);
   const hasConnectedOnceRef = useRef(false);
+  const handledDeepLinkRef = useRef<string | null>(null);
 
   const socket = useMemo(
     () =>
@@ -38,9 +40,55 @@ export function useKanbanData(boardId: string, topicId: string) {
   useEffect(() => {
     if (boardId && topicId) {
       autoSyncedTopicRef.current = null;
+      handledDeepLinkRef.current = null;
       dispatch(setTopic(boardId, topicId));
     }
   }, [dispatch, boardId, topicId]);
+
+  // Deep-link auto-open: ?column=<colId>&task=<taskId> (or ?row=<taskId> / ?card=<taskId> / ?issue=<num>)
+  useEffect(() => {
+    if (typeof window === "undefined" || !currentTopic) return;
+    const params = new URLSearchParams(window.location.search);
+    const taskParam =
+      params.get("task") || params.get("card") || params.get("row") || "";
+    const issueParam = params.get("issue") || "";
+    const colParam = params.get("column") || "";
+
+    if (!taskParam && !issueParam) return;
+    const key = `${currentTopic.id}:${colParam}:${taskParam}:${issueParam}`;
+    if (handledDeepLinkRef.current === key) return;
+
+    let targetTaskId: string | null = null;
+    const searchCols = colParam
+      ? [
+          ...currentTopic.columns.filter((c) => c.id === colParam),
+          ...currentTopic.columns.filter((c) => c.id !== colParam),
+        ]
+      : currentTopic.columns;
+
+    for (const col of searchCols) {
+      const hit = col.tasks.find((t) => {
+        if (taskParam && t.id === taskParam) return true;
+        if (issueParam && String(t.githubIssueNumber || "") === issueParam) {
+          return true;
+        }
+        return false;
+      });
+      if (hit) {
+        targetTaskId = hit.id;
+        break;
+      }
+    }
+
+    if (targetTaskId) {
+      handledDeepLinkRef.current = key;
+      dispatch(setCurrentTask(targetTaskId));
+      requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-task-id="${targetTaskId}"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      });
+    }
+  }, [dispatch, currentTopic]);
 
   // Automatic GitHub Issue sync when a linked board/topic is opened
   useEffect(() => {

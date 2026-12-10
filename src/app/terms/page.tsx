@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Columns3, FileText } from "lucide-react";
+import { BackButton } from "@/components/others/back-button";
+import { Columns3, FileText } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions — SSE Kanban",
@@ -24,13 +25,7 @@ export default function TermsPage() {
               SSE Kanban
             </span>
           </Link>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3 py-1.5 text-xs font-bold text-[#1c252e] no-underline hover:bg-[#f4f6f8]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back Home
-          </Link>
+          <BackButton fallbackHref="/" label="Back" />
         </div>
       </header>
 

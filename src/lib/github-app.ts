@@ -1,7 +1,9 @@
 import crypto from "crypto";
+import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { getAppOrigin } from "./auth";
 import { ensureBoardMemberByGitHubLogins } from "./board-access";
+import type { IKanbanLinkedPr } from "@/types";
 
 export const GITHUB_STATE_COOKIE_NAME = "sse_kanban_gh_state";
 const GITHUB_API_BASE = "https://api.github.com";
@@ -31,6 +33,8 @@ export interface GitHubIssueItem {
   body: string | null;
   state: "open" | "closed";
   html_url: string;
+  locked?: boolean;
+  active_lock_reason?: string | null;
   labels: Array<{ name?: string; color?: string } | string>;
   milestone?: {
     number: number;
@@ -42,6 +46,37 @@ export interface GitHubIssueItem {
     avatar_url?: string;
   }>;
   pull_request?: unknown;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GitHubPullRequestItem {
+  id: number;
+  number: number;
+  title: string;
+  body: string | null;
+  state: "open" | "closed";
+  draft?: boolean;
+  merged_at?: string | null;
+  html_url: string;
+  locked?: boolean;
+  active_lock_reason?: string | null;
+  labels?: Array<{ name?: string; color?: string } | string>;
+  milestone?: {
+    number: number;
+    title: string;
+    due_on?: string | null;
+  } | null;
+  assignees?: Array<{
+    login: string;
+    avatar_url?: string;
+  }>;
+  head?: {
+    ref?: string;
+  };
+  base?: {
+    ref?: string;
+  };
   created_at: string;
   updated_at: string;
 }
@@ -89,6 +124,20 @@ export interface ParsedGitHubBody {
   startDate: string | null;
   endDate: string | null;
   priority: "low" | "medium" | "high" | null;
+}
+
+export function buildKanbanTaskUrl(input: {
+  boardId: string;
+  topicId: string;
+  columnId: string;
+  taskId: string;
+}): string {
+  const origin = getAppOrigin();
+  return `${origin}/kanban/${encodeURIComponent(
+    input.boardId
+  )}/${encodeURIComponent(input.topicId)}?column=${encodeURIComponent(
+    input.columnId
+  )}&task=${encodeURIComponent(input.taskId)}`;
 }
 
 export function parseGitHubRepoUrl(
@@ -340,11 +389,6 @@ export async function listInstallationRepositories(
   return Array.isArray(data.repositories) ? data.repositories : [];
 }
 
-/**
- * Resolves a GitHub repository URL/slug for a user.
- * 1) Checks the user's installed GitHub App installations for write-capable access.
- * 2) Falls back to GitHub public REST API if the repository is public (read-only sync until app installed).
- */
 export async function resolveGitHubRepoForUser(input: {
   userId: string;
   owner: string;
@@ -406,7 +450,6 @@ export async function resolveGitHubRepoForUser(input: {
     }
   }
 
-  // Try public unauthenticated lookup so any public GitHub URL works immediately
   try {
     const res = await fetch(
       `${GITHUB_API_BASE}/repos/${encodeURIComponent(
@@ -467,6 +510,155 @@ export async function fetchRepositoryIssues(input: {
 
   const raw = (await res.json()) as GitHubIssueItem[];
   return Array.isArray(raw) ? raw.filter((it) => !it.pull_request) : [];
+}
+
+export async function fetchRepositoryPullRequests(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  state: "open" | "all";
+}): Promise<GitHubPullRequestItem[]> {
+  try {
+    const headers = await getGitHubAuthHeaders(input.installationId);
+    const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+      input.owner
+    )}/${encodeURIComponent(input.repo)}/pulls?state=${
+      input.state
+    }&per_page=100&sort=updated&direction=desc`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return [];
+    const raw = (await res.json()) as GitHubPullRequestItem[];
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+export function extractReferencedIssueNumbers(
+  text?: string | null,
+  repoFullName?: string
+): number[] {
+  if (!text) return [];
+  const nums = new Set<number>();
+  // Match `#123`, `closes #123`, `fixes #123`, `resolves #123`, or full GitHub issue URLs
+  const hashRe = /(?:^|[\s([,/])#(\d{1,7})\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = hashRe.exec(text)) !== null) {
+    const n = Number(m[1]);
+    if (Number.isInteger(n) && n > 0) nums.add(n);
+  }
+  if (repoFullName) {
+    const escaped = repoFullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const urlRe = new RegExp(`github\\.com/${escaped}/issues/(\\d{1,7})`, "gi");
+    while ((m = urlRe.exec(text)) !== null) {
+      const n = Number(m[1]);
+      if (Number.isInteger(n) && n > 0) nums.add(n);
+    }
+  }
+  return Array.from(nums);
+}
+
+function toLinkedPrSummary(pr: GitHubPullRequestItem): IKanbanLinkedPr {
+  return {
+    number: pr.number,
+    title: pr.title,
+    state: pr.state,
+    merged: Boolean(pr.merged_at),
+    draft: Boolean(pr.draft),
+    htmlUrl: pr.html_url,
+    headRef: pr.head?.ref || null,
+    baseRef: pr.base?.ref || null,
+  };
+}
+
+/**
+ * Fetches attached/linked PRs for a specific GitHub Issue by combining
+ * GitHub's timeline `cross-referenced` events with repository PR body references.
+ */
+export async function fetchLinkedPullRequestsForIssue(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  issueNumber: number;
+}): Promise<IKanbanLinkedPr[]> {
+  const headers = await getGitHubAuthHeaders(input.installationId);
+  const byNumber = new Map<number, IKanbanLinkedPr>();
+  const repoFullName = `${input.owner}/${input.repo}`;
+
+  const [timelineRes, allPrs] = await Promise.all([
+    fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+        input.owner
+      )}/${encodeURIComponent(input.repo)}/issues/${
+        input.issueNumber
+      }/timeline?per_page=50`,
+      {
+        method: "GET",
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      }
+    ).catch(() => null),
+    fetchRepositoryPullRequests({
+      installationId: input.installationId,
+      owner: input.owner,
+      repo: input.repo,
+      state: "all",
+    }),
+  ]);
+
+  const prByNum = new Map<number, GitHubPullRequestItem>(
+    allPrs.map((pr) => [pr.number, pr])
+  );
+
+  // 1. Check timeline cross-referenced PRs
+  if (timelineRes && timelineRes.ok) {
+    const events = (await timelineRes.json().catch(() => [])) as any[];
+    if (Array.isArray(events)) {
+      for (const ev of events) {
+        if (ev?.event === "cross-referenced" && ev?.source?.issue?.pull_request) {
+          const src = ev.source.issue;
+          const prNum = Number(src.number);
+          if (!Number.isInteger(prNum)) continue;
+          const fullPr = prByNum.get(prNum);
+          if (fullPr) {
+            byNumber.set(prNum, toLinkedPrSummary(fullPr));
+          } else {
+            byNumber.set(prNum, {
+              number: prNum,
+              title: String(src.title || `PR #${prNum}`),
+              state: src.state === "closed" ? "closed" : "open",
+              merged: Boolean(src.pull_request?.merged_at),
+              draft: Boolean(src.draft),
+              htmlUrl: String(
+                src.html_url || `https://github.com/${repoFullName}/pull/${prNum}`
+              ),
+              headRef: null,
+              baseRef: null,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Check PR titles/bodies referencing `#issueNumber`
+  for (const pr of allPrs) {
+    const refs = extractReferencedIssueNumbers(
+      `${pr.title || ""}\n${pr.body || ""}`,
+      repoFullName
+    );
+    if (refs.includes(input.issueNumber) && !byNumber.has(pr.number)) {
+      byNumber.set(pr.number, toLinkedPrSummary(pr));
+    }
+  }
+
+  return Array.from(byNumber.values()).sort((a, b) => b.number - a.number);
 }
 
 export async function fetchRepositoryIssueComments(input: {
@@ -569,7 +761,7 @@ export async function fetchRepositoryMetadata(input: {
 }
 
 // ==============================================================================
-// RICH MARKDOWN BODY PARSER & COMPOSER (Description + Subtasks + Dates + Priority)
+// RICH MARKDOWN BODY PARSER & COMPOSER (Description + Subtasks + Dates + Priority + Deep Link)
 // ==============================================================================
 function formatShortDate(date: Date): string {
   return date.toLocaleDateString("en-GB", {
@@ -585,7 +777,6 @@ export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody 
   let endDate: string | null = null;
   let priority: "low" | "medium" | "high" | null = null;
 
-  // 1. Extract hidden metadata JSON if present
   const metaMatch = full.match(/<!--\s*sse-kanban:meta\s+(\{[\s\S]*?\})\s*-->/);
   if (metaMatch) {
     try {
@@ -617,7 +808,6 @@ export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody 
   const endIdx = full.indexOf(META_BLOCK_END);
   const hasManagedBlock = startIdx !== -1 && endIdx !== -1 && endIdx > startIdx;
 
-  // 2. Separate managed block from user description so checklists are never duplicated
   const managedBlock = hasManagedBlock
     ? full.slice(startIdx + META_BLOCK_START.length, endIdx)
     : "";
@@ -635,7 +825,6 @@ export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody 
     subtasks.push({ title, completed });
   };
 
-  // Prefer managed block checkboxes if present
   if (hasManagedBlock) {
     for (const line of managedBlock.split("\n")) {
       const m = line.match(taskLineRegex);
@@ -643,8 +832,6 @@ export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody 
     }
   }
 
-  // Also extract any markdown checkboxes written directly in the issue body, and strip
-  // them from `description` so writing back to GitHub doesn't duplicate them.
   const descLines: string[] = [];
   for (const line of rawDescription.split("\n")) {
     const m = line.match(taskLineRegex);
@@ -655,7 +842,6 @@ export function parseGitHubIssueBody(rawBody?: string | null): ParsedGitHubBody 
     }
   }
 
-  // Remove a trailing empty "### Subtasks" heading if all its items were extracted
   let description = descLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   description = description.replace(/(?:^|\n)#{1,6}\s*Subtasks\s*$/i, "").trim();
 
@@ -667,6 +853,7 @@ export function composeGitHubIssueBody(input: {
   subtasks?: Array<{ title: string; completed: boolean }>;
   due?: Date[];
   priority?: "low" | "medium" | "high";
+  kanbanUrl?: string | null;
 }): string {
   const cleanDesc = (input.description || "").trim();
   const subtasks = input.subtasks || [];
@@ -698,6 +885,9 @@ export function composeGitHubIssueBody(input: {
       input.priority.charAt(0).toUpperCase() + input.priority.slice(1);
     metaChips.push(`**Priority:** ${label}`);
   }
+  if (input.kanbanUrl) {
+    metaChips.push(`[Click here to open in SSE Kanban ↗](${input.kanbanUrl})`);
+  }
 
   if (metaChips.length > 0) {
     managedLines.push("---");
@@ -708,6 +898,7 @@ export function composeGitHubIssueBody(input: {
     start: startDate ? startDate.toISOString() : null,
     end: endDate ? endDate.toISOString() : null,
     priority: input.priority || "medium",
+    kanbanUrl: input.kanbanUrl || null,
   });
   managedLines.push(`<!-- sse-kanban:meta ${metaJson} -->`);
   managedLines.push(META_BLOCK_END);
@@ -748,7 +939,7 @@ export async function createGitHubIssue(input: {
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         cache: "no-store",
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(5000),
       }
     );
     if (!res.ok) return null;
@@ -798,6 +989,150 @@ export async function updateGitHubIssue(input: {
   } catch (err) {
     console.error("GitHub two-way issue update failed:", err);
     return false;
+  }
+}
+
+export async function setGitHubIssueLock(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  issueNumber: number;
+  locked: boolean;
+  lockReason?: "off-topic" | "too heated" | "resolved" | "spam" | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!input.installationId || input.installationId === "public") {
+    return { ok: false, error: "GitHub App installation required to lock issues." };
+  }
+  try {
+    const headers = await getGitHubAuthHeaders(input.installationId);
+    const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+      input.owner
+    )}/${encodeURIComponent(input.repo)}/issues/${input.issueNumber}/lock`;
+
+    const res = input.locked
+      ? await fetch(url, {
+          method: "PUT",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify(
+            input.lockReason ? { lock_reason: input.lockReason } : {}
+          ),
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        })
+      : await fetch(url, {
+          method: "DELETE",
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      return {
+        ok: false,
+        error: `GitHub lock failed (${res.status}): ${text.slice(0, 120)}`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to update issue lock.",
+    };
+  }
+}
+
+export async function mergeGitHubPullRequest(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  pullNumber: number;
+  mergeMethod?: "merge" | "squash" | "rebase";
+  commitTitle?: string;
+}): Promise<{ ok: boolean; sha?: string; message?: string }> {
+  if (!input.installationId || input.installationId === "public") {
+    return {
+      ok: false,
+      message: "GitHub App installation with Pull Requests write permission required.",
+    };
+  }
+  try {
+    const headers = await getGitHubAuthHeaders(input.installationId);
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+        input.owner
+      )}/${encodeURIComponent(input.repo)}/pulls/${input.pullNumber}/merge`,
+      {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          merge_method: input.mergeMethod || "squash",
+          ...(input.commitTitle ? { commit_title: input.commitTitle } : {}),
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      sha?: string;
+      message?: string;
+      merged?: boolean;
+    };
+    if (!res.ok || data.merged === false) {
+      return {
+        ok: false,
+        message: data.message || `GitHub merge failed (${res.status})`,
+      };
+    }
+    return { ok: true, sha: data.sha, message: data.message };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "PR merge failed",
+    };
+  }
+}
+
+export async function updateGitHubPullRequestState(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  pullNumber: number;
+  state: "open" | "closed";
+}): Promise<{ ok: boolean; message?: string }> {
+  if (!input.installationId || input.installationId === "public") {
+    return {
+      ok: false,
+      message: "GitHub App installation required to update Pull Requests.",
+    };
+  }
+  try {
+    const headers = await getGitHubAuthHeaders(input.installationId);
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(
+        input.owner
+      )}/${encodeURIComponent(input.repo)}/pulls/${input.pullNumber}`,
+      {
+        method: "PATCH",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ state: input.state }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      return {
+        ok: false,
+        message: data.message || `Failed to update PR (${res.status})`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Failed to update PR",
+    };
   }
 }
 
@@ -890,7 +1225,9 @@ export function verifyGitHubWebhookSignature(
   return crypto.timingSafeEqual(a, b);
 }
 
-function extractLabels(labels: GitHubIssueItem["labels"]): string[] {
+function extractLabels(
+  labels?: Array<{ name?: string; color?: string } | string>
+): string[] {
   if (!Array.isArray(labels)) return [];
   return labels
     .map((l) => (typeof l === "string" ? l : l?.name || ""))
@@ -926,8 +1263,8 @@ function parseIssueNumberFromUrl(issueUrl: string): number | null {
 }
 
 /**
- * Syncs issues, labels, dates/milestones, subtasks (Markdown checklists), assignees, and comments
- * from a linked GitHub repository into a Kanban topic's columns.
+ * Syncs GitHub issues (including lock status & attached PRs), optional Pull Requests,
+ * labels, dates/milestones, subtasks, assignees, and comments into a Kanban topic.
  */
 export async function syncGitHubIssuesForTopic(opts: {
   topicId: string;
@@ -992,6 +1329,8 @@ export async function syncGitHubIssuesForTopic(opts: {
     columns.find((c) => c.id === link.doneColumnId)?.id ||
     columns.find((c) => /done|closed|complete/i.test(c.title))?.id ||
     columns[columns.length - 1].id;
+  const prColId =
+    columns.find((c) => c.id === link.prColumnId)?.id || openColId;
 
   const columnIds = columns.map((c) => c.id);
   const useIncremental = Boolean(!opts.force && link.lastSyncedAt);
@@ -1000,7 +1339,7 @@ export async function syncGitHubIssuesForTopic(opts: {
       ? new Date(link.lastSyncedAt.getTime() - 120_000).toISOString()
       : undefined;
 
-  const [issues, repoComments, existingTasks, openColCount, doneColCount] =
+  const [issues, allPrs, repoComments, existingTasks, colCountsRaw] =
     await Promise.all([
       fetchRepositoryIssues({
         installationId: link.installationId,
@@ -1008,6 +1347,12 @@ export async function syncGitHubIssuesForTopic(opts: {
         repo: link.repoName,
         state: link.includeClosed || useIncremental ? "all" : "open",
         since: sinceIso,
+      }),
+      fetchRepositoryPullRequests({
+        installationId: link.installationId,
+        owner: link.repoOwner,
+        repo: link.repoName,
+        state: "all",
       }),
       fetchRepositoryIssueComments({
         installationId: link.installationId,
@@ -1025,6 +1370,7 @@ export async function syncGitHubIssuesForTopic(opts: {
           columnId: true,
           githubIssueId: true,
           githubIssueNumber: true,
+          githubItemType: true,
           name: true,
           description: true,
           labels: true,
@@ -1032,9 +1378,16 @@ export async function syncGitHubIssuesForTopic(opts: {
           due: true,
           completed: true,
           githubState: true,
+          githubLocked: true,
+          githubLockReason: true,
           githubMilestoneNumber: true,
           githubMilestoneTitle: true,
           githubAssignees: true,
+          githubPrMerged: true,
+          githubPrDraft: true,
+          githubPrHeadBranch: true,
+          githubPrBaseBranch: true,
+          githubLinkedPrs: true,
           subtasks: {
             select: { id: true, title: true, completed: true },
             orderBy: { position: "asc" },
@@ -1044,11 +1397,30 @@ export async function syncGitHubIssuesForTopic(opts: {
           },
         },
       }),
-      db.task.count({ where: { columnId: openColId } }),
-      doneColId === openColId
-        ? Promise.resolve(0)
-        : db.task.count({ where: { columnId: doneColId } }),
+      Promise.all(
+        Array.from(new Set([openColId, doneColId, prColId])).map(async (cid) => [
+          cid,
+          await db.task.count({ where: { columnId: cid } }),
+        ] as const)
+      ),
     ]);
+
+  // Build map: issueNumber -> attached PRs[]
+  const linkedPrsByIssueNumber = new Map<number, IKanbanLinkedPr[]>();
+  for (const pr of allPrs) {
+    const summary = toLinkedPrSummary(pr);
+    const refs = extractReferencedIssueNumbers(
+      `${pr.title || ""}\n${pr.body || ""}`,
+      link.repoFullName
+    );
+    for (const issueNum of refs) {
+      const list = linkedPrsByIssueNumber.get(issueNum) || [];
+      if (!list.some((x) => x.number === summary.number)) {
+        list.push(summary);
+        linkedPrsByIssueNumber.set(issueNum, list);
+      }
+    }
+  }
 
   const existingByIssueId = new Map(
     existingTasks
@@ -1056,10 +1428,7 @@ export async function syncGitHubIssuesForTopic(opts: {
       .map((t) => [String(t.githubIssueId), t])
   );
 
-  const nextPosByCol = new Map<string, number>([
-    [openColId, openColCount],
-    [doneColId, doneColId === openColId ? openColCount : doneColCount],
-  ]);
+  const nextPosByCol = new Map<string, number>(colCountsRaw);
 
   let created = 0;
   let updated = 0;
@@ -1084,6 +1453,45 @@ export async function syncGitHubIssuesForTopic(opts: {
   const updateOps: Array<() => Promise<void>> = [];
   const createOps: Array<() => Promise<void>> = [];
 
+  // Helper to reconcile subtasks in-place without regenerating `_id`s
+  const reconcileSubtasks = async (
+    taskId: string,
+    existingList: Array<{ id: string; title: string; completed: boolean }>,
+    nextList: Array<{ title: string; completed: boolean }>
+  ) => {
+    const ops: Promise<unknown>[] = [];
+    const commonLen = Math.min(existingList.length, nextList.length);
+    for (let idx = 0; idx < commonLen; idx++) {
+      const cur = existingList[idx];
+      const next = nextList[idx];
+      if (cur.title !== next.title || cur.completed !== next.completed) {
+        ops.push(
+          db.subtask.update({
+            where: { id: cur.id },
+            data: { title: next.title, completed: next.completed, position: idx },
+          })
+        );
+      }
+    }
+    if (nextList.length > existingList.length) {
+      ops.push(
+        db.subtask.createMany({
+          data: nextList.slice(existingList.length).map((st, offset) => ({
+            taskId,
+            title: st.title,
+            completed: st.completed,
+            position: existingList.length + offset,
+          })),
+        })
+      );
+    } else if (existingList.length > nextList.length) {
+      const extraIds = existingList.slice(nextList.length).map((s) => s.id);
+      ops.push(db.subtask.deleteMany({ where: { id: { in: extraIds } } }));
+    }
+    if (ops.length > 0) await Promise.all(ops);
+  };
+
+  // 1. Sync GitHub Issues
   for (const issue of issues) {
     const issueIdStr = String(issue.id);
     const labels = extractLabels(issue.labels);
@@ -1096,6 +1504,10 @@ export async function syncGitHubIssuesForTopic(opts: {
       ? issue.assignees.map((a) => a.login).filter(Boolean)
       : [];
     for (const login of ghAssignees) allGhAssigneeLogins.add(login);
+
+    const isLocked = Boolean(issue.locked);
+    const lockReason = issue.active_lock_reason || null;
+    const linkedPrs = linkedPrsByIssueNumber.get(issue.number) || [];
 
     const startDateObj = parsedBody.startDate
       ? new Date(parsedBody.startDate)
@@ -1135,6 +1547,9 @@ export async function syncGitHubIssuesForTopic(opts: {
         (existing.description || "") !== parsedBody.description ||
         existing.completed !== isClosed ||
         existing.githubState !== issue.state ||
+        existing.githubItemType !== "issue" ||
+        existing.githubLocked !== isLocked ||
+        (existing.githubLockReason || null) !== lockReason ||
         existing.columnId !== targetColumnId ||
         existing.priority !== priority ||
         existing.githubMilestoneNumber !== milestoneNumber ||
@@ -1142,7 +1557,9 @@ export async function syncGitHubIssuesForTopic(opts: {
         dueChanged ||
         JSON.stringify(existing.labels) !== JSON.stringify(labels) ||
         JSON.stringify(existing.githubAssignees || []) !==
-          JSON.stringify(ghAssignees);
+          JSON.stringify(ghAssignees) ||
+        JSON.stringify(existing.githubLinkedPrs || []) !==
+          JSON.stringify(linkedPrs);
 
       const subtasksChanged =
         parsedBody.subtasks.length > 0 &&
@@ -1166,66 +1583,26 @@ export async function syncGitHubIssuesForTopic(opts: {
                 due: dueChanged ? due : existing.due,
                 completed: isClosed,
                 githubState: issue.state,
+                githubItemType: "issue",
+                githubLocked: isLocked,
+                githubLockReason: lockReason,
                 githubIssueUrl: issue.html_url,
                 githubIssueNumber: issue.number,
                 githubRepoFullName: link.repoFullName,
                 githubMilestoneNumber: milestoneNumber,
                 githubMilestoneTitle: milestoneTitle,
                 githubAssignees: ghAssignees,
+                githubLinkedPrs: linkedPrs as unknown as Prisma.InputJsonValue,
                 columnId: targetColumnId,
               },
             });
           }
           if (subtasksChanged) {
-            // Reconcile subtasks IN-PLACE so existing MongoDB `_id`s stay valid for open clients
-            const existingList = existing.subtasks || [];
-            const ops: Promise<unknown>[] = [];
-            const commonLen = Math.min(existingList.length, parsedBody.subtasks.length);
-
-            for (let idx = 0; idx < commonLen; idx++) {
-              const cur = existingList[idx];
-              const next = parsedBody.subtasks[idx];
-              if (cur.title !== next.title || cur.completed !== next.completed) {
-                ops.push(
-                  db.subtask.update({
-                    where: { id: cur.id },
-                    data: {
-                      title: next.title,
-                      completed: next.completed,
-                      position: idx,
-                    },
-                  })
-                );
-              }
-            }
-
-            if (parsedBody.subtasks.length > existingList.length) {
-              ops.push(
-                db.subtask.createMany({
-                  data: parsedBody.subtasks
-                    .slice(existingList.length)
-                    .map((st, offset) => ({
-                      taskId: existing.id,
-                      title: st.title,
-                      completed: st.completed,
-                      position: existingList.length + offset,
-                    })),
-                })
-              );
-            } else if (existingList.length > parsedBody.subtasks.length) {
-              const extraIds = existingList
-                .slice(parsedBody.subtasks.length)
-                .map((s) => s.id);
-              ops.push(
-                db.subtask.deleteMany({
-                  where: { id: { in: extraIds } },
-                })
-              );
-            }
-
-            if (ops.length > 0) {
-              await Promise.all(ops);
-            }
+            await reconcileSubtasks(
+              existing.id,
+              existing.subtasks || [],
+              parsedBody.subtasks
+            );
           }
         });
         updated += 1;
@@ -1253,10 +1630,14 @@ export async function syncGitHubIssuesForTopic(opts: {
             githubIssueNumber: issue.number,
             githubIssueUrl: issue.html_url,
             githubState: issue.state,
+            githubItemType: "issue",
+            githubLocked: isLocked,
+            githubLockReason: lockReason,
             githubRepoFullName: link.repoFullName,
             githubMilestoneNumber: milestoneNumber,
             githubMilestoneTitle: milestoneTitle,
             githubAssignees: ghAssignees,
+            githubLinkedPrs: linkedPrs as unknown as Prisma.InputJsonValue,
             subtasks:
               parsedBody.subtasks.length > 0
                 ? {
@@ -1274,6 +1655,171 @@ export async function syncGitHubIssuesForTopic(opts: {
         existingCommentIdsByTask.set(newTask.id, new Set());
       });
       created += 1;
+    }
+  }
+
+  // 2. Sync Pull Requests when `syncPullRequests` is enabled
+  if (link.syncPullRequests) {
+    for (const pr of allPrs) {
+      const prIdStr = `pr:${pr.id}`;
+      const isClosed = pr.state === "closed";
+      const isMerged = Boolean(pr.merged_at);
+      const isDraft = Boolean(pr.draft);
+      const labels = extractLabels(pr.labels);
+      const parsedBody = parseGitHubIssueBody(pr.body);
+      const priority = parsedBody.priority || inferPriorityFromLabels(labels);
+      const milestoneNumber = pr.milestone?.number ?? null;
+      const milestoneTitle = pr.milestone?.title ?? null;
+      const ghAssignees = Array.isArray(pr.assignees)
+        ? pr.assignees.map((a) => a.login).filter(Boolean)
+        : [];
+      for (const login of ghAssignees) allGhAssigneeLogins.add(login);
+
+      const isLocked = Boolean(pr.locked);
+      const lockReason = pr.active_lock_reason || null;
+      const headBranch = pr.head?.ref || null;
+      const baseBranch = pr.base?.ref || null;
+
+      const startDateObj = parsedBody.startDate
+        ? new Date(parsedBody.startDate)
+        : new Date(pr.created_at);
+      const endDateObj = parsedBody.endDate
+        ? new Date(parsedBody.endDate)
+        : pr.milestone?.due_on
+          ? new Date(pr.milestone.due_on)
+          : new Date(startDateObj.getTime() + 86_400_000);
+      const due = [startDateObj, endDateObj];
+
+      const existing = existingByIssueId.get(prIdStr);
+      if (existing) {
+        const stateChanged =
+          existing.githubState !== pr.state ||
+          existing.githubPrMerged !== isMerged;
+        const targetColumnId = stateChanged
+          ? isClosed || isMerged
+            ? doneColId
+            : prColId
+          : existing.columnId;
+
+        const needsUpdate =
+          existing.name !== pr.title ||
+          (existing.description || "") !== parsedBody.description ||
+          existing.completed !== (isClosed || isMerged) ||
+          existing.githubState !== pr.state ||
+          existing.githubPrMerged !== isMerged ||
+          existing.githubPrDraft !== isDraft ||
+          existing.githubPrHeadBranch !== headBranch ||
+          existing.githubPrBaseBranch !== baseBranch ||
+          existing.githubLocked !== isLocked ||
+          (existing.githubLockReason || null) !== lockReason ||
+          existing.columnId !== targetColumnId ||
+          existing.priority !== priority ||
+          existing.githubMilestoneNumber !== milestoneNumber ||
+          existing.githubMilestoneTitle !== milestoneTitle ||
+          JSON.stringify(existing.labels) !== JSON.stringify(labels) ||
+          JSON.stringify(existing.githubAssignees || []) !==
+            JSON.stringify(ghAssignees);
+
+        const subtasksChanged =
+          parsedBody.subtasks.length > 0 &&
+          JSON.stringify(
+            existing.subtasks.map((s) => ({
+              title: s.title,
+              completed: s.completed,
+            }))
+          ) !== JSON.stringify(parsedBody.subtasks);
+
+        if (needsUpdate || subtasksChanged) {
+          updateOps.push(async () => {
+            if (needsUpdate) {
+              await db.task.update({
+                where: { id: existing.id },
+                data: {
+                  name: pr.title,
+                  description: parsedBody.description,
+                  labels,
+                  priority,
+                  completed: isClosed || isMerged,
+                  githubState: pr.state,
+                  githubItemType: "pr",
+                  githubPrMerged: isMerged,
+                  githubPrDraft: isDraft,
+                  githubPrHeadBranch: headBranch,
+                  githubPrBaseBranch: baseBranch,
+                  githubLocked: isLocked,
+                  githubLockReason: lockReason,
+                  githubIssueUrl: pr.html_url,
+                  githubIssueNumber: pr.number,
+                  githubRepoFullName: link.repoFullName,
+                  githubMilestoneNumber: milestoneNumber,
+                  githubMilestoneTitle: milestoneTitle,
+                  githubAssignees: ghAssignees,
+                  columnId: targetColumnId,
+                },
+              });
+            }
+            if (subtasksChanged) {
+              await reconcileSubtasks(
+                existing.id,
+                existing.subtasks || [],
+                parsedBody.subtasks
+              );
+            }
+          });
+          updated += 1;
+        }
+      } else {
+        if ((isClosed || isMerged) && !link.includeClosed) continue;
+        const targetColumnId = isClosed || isMerged ? doneColId : prColId;
+        const pos = nextPosByCol.get(targetColumnId) ?? 0;
+        nextPosByCol.set(targetColumnId, pos + 1);
+
+        createOps.push(async () => {
+          const newTask = await db.task.create({
+            data: {
+              name: pr.title,
+              description: parsedBody.description,
+              labels,
+              priority,
+              attachments: [],
+              due,
+              completed: isClosed || isMerged,
+              position: pos,
+              reporterId: link.connectedById,
+              columnId: targetColumnId,
+              githubIssueId: prIdStr,
+              githubIssueNumber: pr.number,
+              githubIssueUrl: pr.html_url,
+              githubState: pr.state,
+              githubItemType: "pr",
+              githubPrMerged: isMerged,
+              githubPrDraft: isDraft,
+              githubPrHeadBranch: headBranch,
+              githubPrBaseBranch: baseBranch,
+              githubLocked: isLocked,
+              githubLockReason: lockReason,
+              githubRepoFullName: link.repoFullName,
+              githubMilestoneNumber: milestoneNumber,
+              githubMilestoneTitle: milestoneTitle,
+              githubAssignees: ghAssignees,
+              subtasks:
+                parsedBody.subtasks.length > 0
+                  ? {
+                      create: parsedBody.subtasks.map((st, idx) => ({
+                        title: st.title,
+                        completed: st.completed,
+                        position: idx,
+                      })),
+                    }
+                  : undefined,
+            },
+            select: { id: true },
+          });
+          taskIdByIssueNumber.set(pr.number, newTask.id);
+          existingCommentIdsByTask.set(newTask.id, new Set());
+        });
+        created += 1;
+      }
     }
   }
 
@@ -1327,7 +1873,7 @@ export async function syncGitHubIssuesForTopic(opts: {
 
   const totalSyncedCount = useIncremental
     ? existingTasks.length + created
-    : issues.length;
+    : issues.length + (link.syncPullRequests ? allPrs.length : 0);
 
   if (allGhAssigneeLogins.size > 0) {
     await ensureBoardMemberByGitHubLogins(
@@ -1356,7 +1902,7 @@ export async function syncGitHubIssuesForTopic(opts: {
 
 /**
  * Full two-way push of a Kanban task (title, description, subtasks checklist, start/end dates,
- * priority, labels, milestone, GitHub assignees, and open/closed state) to GitHub.
+ * priority, deep-link back to SSE Kanban, labels, milestone, GitHub assignees, and open/closed state).
  */
 export async function pushTaskChangeToGitHub(input: {
   taskId: string;
@@ -1373,7 +1919,13 @@ export async function pushTaskChangeToGitHub(input: {
     const task = await db.task.findUnique({
       where: { id: input.taskId },
       include: {
-        column: { select: { id: true, topicId: true } },
+        column: {
+          select: {
+            id: true,
+            topicId: true,
+            topic: { select: { boardId: true } },
+          },
+        },
         subtasks: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
       },
     });
@@ -1402,17 +1954,27 @@ export async function pushTaskChangeToGitHub(input: {
         nextState = "closed";
       } else if (
         input.targetColumnId !== link.doneColumnId &&
-        task.githubState === "closed"
+        task.githubState === "closed" &&
+        !task.githubPrMerged
       ) {
         nextState = "open";
       }
     }
 
+    const activeColumnId = input.targetColumnId || task.columnId;
+    const kanbanUrl = buildKanbanTaskUrl({
+      boardId: link.boardId,
+      topicId: link.topicId,
+      columnId: activeColumnId,
+      taskId: task.id,
+    });
+
     const shouldSyncBody =
       input.syncBody !== false &&
       (input.description !== undefined ||
         input.syncBody === true ||
-        input.title !== undefined);
+        input.title !== undefined ||
+        Boolean(input.targetColumnId));
 
     const body = shouldSyncBody
       ? composeGitHubIssueBody({
@@ -1426,6 +1988,7 @@ export async function pushTaskChangeToGitHub(input: {
           })),
           due: task.due,
           priority: task.priority,
+          kanbanUrl,
         })
       : undefined;
 
