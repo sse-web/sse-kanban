@@ -5,6 +5,13 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-11
+
+### Added
+- **SSE App Launcher Across Navigation Headers (`src/components/others/app-launcher.tsx`, `GET /api/launcher-apps`)**:
+  - Added a portal-rendered 9-dot (`LayoutGrid`) **SSE App Launcher** button across the Home navbar (`/`), Board Topics header (`/kanban/[boardId]`), Kanban Board header (`BoardHeader` on both mobile and desktop), public user profile header (`/u/[username]`), and legal pages (`/privacy`, `/terms`).
+  - Added cached server-side proxy (`GET /api/launcher-apps`) fetching up to 6 pinned Studio Apps from **SSE Accounts** (`/api/apps`) with sanitized SVG/logo icons, active host (`Here`) indicator, refresh button, **More Apps** directory link (`${SSE_ACCOUNTS_URL}/apps`), and graceful fallback if SSE Accounts is unreachable.
+
 ## [2.7.1] - 2026-12-10
 
 ### Fixed

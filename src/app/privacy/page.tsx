@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
 import { Columns3, ShieldCheck } from "lucide-react";
 
@@ -25,7 +26,10 @@ export default function PrivacyPolicyPage() {
               SSE Kanban
             </span>
           </Link>
-          <BackButton fallbackHref="/" label="Back" />
+          <div className="flex items-center gap-2">
+            <AppLauncher />
+            <BackButton fallbackHref="/" label="Back" />
+          </div>
         </div>
       </header>
 

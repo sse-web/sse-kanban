@@ -29,6 +29,7 @@ import { getUserSession } from "@/context/session";
 import { getSocketUrl } from "@/lib/socket";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
+import { AppLauncher } from "@/components/others/app-launcher";
 import { CustomDropdown } from "@/components/others/custom-dropdown";
 import {
   EditBoardDetailsModal,
@@ -403,6 +404,7 @@ export default function HomePage() {
           </Link>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <AppLauncher />
             <span
               className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[0.7rem] font-bold sm:py-1.5 sm:text-[0.72rem] ${
                 socketHealthy === "online"

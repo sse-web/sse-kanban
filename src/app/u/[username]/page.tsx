@@ -15,6 +15,7 @@ import {
   UserX,
 } from "lucide-react";
 import { getUserSession } from "@/context/session";
+import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
 
 interface PublicProfileData {
@@ -98,6 +99,7 @@ export default function PublicUserBoardsPage() {
           </Link>
 
           <div className="flex items-center gap-2">
+            <AppLauncher />
             <BackButton
               fallbackHref="/"
               label="Back"

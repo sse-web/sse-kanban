@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
@@ -278,6 +279,7 @@ export default function BoardHeader(props: BoardHeaderProps) {
 
           {/* Mobile-only right controls so ⋮ stays anchored top-right */}
           <div className="flex shrink-0 items-center gap-1.5 md:hidden">
+            <AppLauncher />
             {!user && (
               <button
                 type="button"
@@ -387,6 +389,8 @@ export default function BoardHeader(props: BoardHeaderProps) {
                 Fixed column
               </span>
             </label>
+
+            <AppLauncher className="hidden md:inline-flex" />
 
             <button
               type="button"

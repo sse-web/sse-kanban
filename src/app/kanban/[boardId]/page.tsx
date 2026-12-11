@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
+import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
 import { CustomDropdown } from "@/components/others/custom-dropdown";
 import { useGlobalSelect } from "@/components/others/mui/select";
@@ -301,6 +302,7 @@ export default function BoardTopicsPage() {
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] transition hover:bg-[#f4f6f8]"
           />
           <div className="flex items-center gap-2">
+            <AppLauncher />
             {board && !canEdit && (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-bold text-[#454f5b]">
                 <Eye className="h-3.5 w-3.5" />
