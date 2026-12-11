@@ -28,6 +28,7 @@ interface OAuthStatePayload {
 
 export function getSseAccountsOrigin(): string {
   const raw = (
+    process.env.SSE_ISSUER_URL ||
     process.env.SSE_ACCOUNTS_URL ||
     process.env.NEXT_PUBLIC_SSE_ACCOUNTS_URL ||
     "https://sse-account.vercel.app"
@@ -67,8 +68,16 @@ export function getAppOrigin(req?: NextRequest | Request): string {
 export function getOAuthConfig(req?: NextRequest | Request) {
   const accountsUrl = getSseAccountsOrigin();
   const appOrigin = getAppOrigin(req);
-  const clientId = (process.env.SSE_CLIENT_ID || "").trim();
-  const clientSecret = (process.env.SSE_CLIENT_SECRET || "").trim();
+  const clientId = (
+    process.env.SSE_CLIENT_ID ||
+    process.env.SSE_OAUTH_CLIENT_ID ||
+    ""
+  ).trim();
+  const clientSecret = (
+    process.env.SSE_CLIENT_SECRET ||
+    process.env.SSE_OAUTH_CLIENT_SECRET ||
+    ""
+  ).trim();
   const scopes = (
     process.env.SSE_OAUTH_SCOPES ||
     "openid profile email offline_access sse:roles"
@@ -92,8 +101,9 @@ function getSessionSecret(): string {
     process.env.SESSION_SECRET ||
     process.env.BETTER_AUTH_SECRET ||
     process.env.SSE_CLIENT_SECRET ||
+    process.env.SSE_OAUTH_CLIENT_SECRET ||
     "sse-kanban-dev-secret-please-set-SESSION_SECRET"
-  );
+  ).trim();
 }
 
 function getSocketAuthSecret(): string {

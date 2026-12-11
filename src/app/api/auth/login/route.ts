@@ -47,6 +47,7 @@ export async function GET(req: NextRequest) {
   });
 
   const res = NextResponse.redirect(authUrl.toString());
+  res.headers.set("Cache-Control", "private, no-store");
   res.cookies.set(OAUTH_STATE_COOKIE_NAME, stateCookie, {
     httpOnly: true,
     sameSite: "lax",

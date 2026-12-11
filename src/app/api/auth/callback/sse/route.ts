@@ -16,10 +16,81 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+interface TokenExchangeAttempt {
+  ok: boolean;
+  status: number;
+  data: {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+    message?: string;
+  } | null;
+  rawText: string;
+}
+
+async function exchangeOAuthToken(params: {
+  tokenEndpoint: string;
+  code: string;
+  redirectUri: string;
+  codeVerifier: string;
+  clientId: string;
+  clientSecret: string;
+  authMethod: "basic" | "post" | "none";
+}): Promise<TokenExchangeAttempt> {
+  const form = new URLSearchParams({
+    grant_type: "authorization_code",
+    code: params.code,
+    redirect_uri: params.redirectUri,
+    code_verifier: params.codeVerifier,
+  });
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+    Accept: "application/json",
+  };
+
+  if (params.authMethod === "basic") {
+    // RFC 6749 §2.3.1: percent-encode client_id & client_secret in HTTP Basic
+    // and omit client_id/client_secret from the form body.
+    const encodedId = encodeURIComponent(params.clientId);
+    const encodedSecret = encodeURIComponent(params.clientSecret);
+    headers.Authorization = `Basic ${Buffer.from(
+      `${encodedId}:${encodedSecret}`,
+      "utf8"
+    ).toString("base64")}`;
+  } else if (params.authMethod === "post") {
+    form.set("client_id", params.clientId);
+    form.set("client_secret", params.clientSecret);
+  } else {
+    form.set("client_id", params.clientId);
+  }
+
+  const res = await fetch(params.tokenEndpoint, {
+    method: "POST",
+    headers,
+    body: form.toString(),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+
+  const rawText = await res.text();
+  let data: TokenExchangeAttempt["data"] = null;
+  try {
+    data = rawText ? (JSON.parse(rawText) as TokenExchangeAttempt["data"]) : null;
+  } catch {
+    data = null;
+  }
+
+  return { ok: res.ok, status: res.status, data, rawText };
+}
+
 function redirectWithError(req: NextRequest, code: string) {
   const home = new URL("/", getAppOrigin(req));
   home.searchParams.set("authError", code);
   const res = NextResponse.redirect(home.toString());
+  res.headers.set("Cache-Control", "private, no-store");
   res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
   return res;
 }
@@ -45,65 +116,58 @@ export async function GET(req: NextRequest) {
 
   try {
     // RFC 6749 §2.3 / OAuth 2.1: use strictly ONE client authentication method.
-    // SSE Accounts registers confidential clients with `client_secret_basic`.
-    const form = new URLSearchParams({
-      grant_type: "authorization_code",
+    // Default to `client_secret_basic` for confidential clients, with a safe retry
+    // using `client_secret_post` if the provider rejected client auth with `invalid_client`.
+    let attempt = await exchangeOAuthToken({
+      tokenEndpoint: cfg.tokenEndpoint,
       code,
-      redirect_uri: redirectUri,
-      code_verifier: savedState.codeVerifier,
+      redirectUri,
+      codeVerifier: savedState.codeVerifier,
+      clientId: cfg.clientId,
+      clientSecret: cfg.clientSecret,
+      authMethod: cfg.clientSecret ? "basic" : "none",
     });
 
-    const tokenHeaders: Record<string, string> = {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    };
-
-    if (cfg.clientSecret) {
-      const basic = Buffer.from(
-        `${cfg.clientId}:${cfg.clientSecret}`,
-        "utf8"
-      ).toString("base64");
-      tokenHeaders.Authorization = `Basic ${basic}`;
-    } else {
-      form.set("client_id", cfg.clientId);
+    if (
+      !attempt.ok &&
+      cfg.clientSecret &&
+      (attempt.status === 400 || attempt.status === 401) &&
+      attempt.data?.error === "invalid_client"
+    ) {
+      const postAttempt = await exchangeOAuthToken({
+        tokenEndpoint: cfg.tokenEndpoint,
+        code,
+        redirectUri,
+        codeVerifier: savedState.codeVerifier,
+        clientId: cfg.clientId,
+        clientSecret: cfg.clientSecret,
+        authMethod: "post",
+      });
+      if (postAttempt.ok) {
+        attempt = postAttempt;
+      }
     }
 
-    const tokenRes = await fetch(cfg.tokenEndpoint, {
-      method: "POST",
-      headers: tokenHeaders,
-      body: form.toString(),
-      cache: "no-store",
-    });
-
-    if (!tokenRes.ok) {
-      let detail = `http_${tokenRes.status}`;
-      try {
-        const errJson = (await tokenRes.json()) as {
-          error?: string;
-          error_description?: string;
-        };
-        if (errJson?.error) {
-          detail = errJson.error_description
-            ? `${errJson.error}: ${errJson.error_description}`
-            : errJson.error;
-        }
-      } catch {
-        /* non-JSON upstream error */
-      }
-      console.error("SSE OAuth token exchange failed:", tokenRes.status, detail);
+    if (!attempt.ok) {
+      const errCode = attempt.data?.error || `http_${attempt.status}`;
+      const errDesc =
+        attempt.data?.error_description || attempt.data?.message || "";
+      const detail = errDesc ? `${errCode}: ${errDesc}` : errCode;
+      console.error("SSE OAuth token exchange failed:", {
+        status: attempt.status,
+        detail,
+        tokenEndpoint: cfg.tokenEndpoint,
+        redirectUri,
+        bodyPreview: attempt.rawText.slice(0, 300),
+      });
       return redirectWithError(
         req,
-        `token_exchange_failed (${detail.slice(0, 120)})`
+        `token_exchange_failed (${detail.slice(0, 140)})`
       );
     }
 
-    const tokenData = (await tokenRes.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
-
-    if (!tokenData.access_token) {
+    const tokenData = attempt.data;
+    if (!tokenData?.access_token) {
       return redirectWithError(req, "missing_access_token");
     }
 
@@ -114,6 +178,7 @@ export async function GET(req: NextRequest) {
         Accept: "application/json",
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!userRes.ok) {
@@ -295,6 +360,7 @@ export async function GET(req: NextRequest) {
       getAppOrigin(req)
     );
     const res = NextResponse.redirect(destination.toString());
+    res.headers.set("Cache-Control", "private, no-store");
     res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
     res.cookies.set(SESSION_COOKIE_NAME, sessionCookie.value, {
       httpOnly: true,

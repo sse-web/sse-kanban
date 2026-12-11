@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   type ReactNode,
+  useRef,
   useState,
   useEffect,
 } from "react";
@@ -29,34 +30,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SseSessionInfo | null>(null);
   const [socketToken, setSocketToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const inflightRef = useRef<Promise<void> | null>(null);
 
   const refreshSession = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/session", {
-        cache: "no-store",
-        credentials: "include",
-      });
-      if (!res.ok) {
+    if (inflightRef.current) {
+      return inflightRef.current;
+    }
+
+    const promise = (async () => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (!res.ok) {
+          setUser(null);
+          setSession(null);
+          setSocketToken(null);
+          return;
+        }
+        const data = (await res.json()) as {
+          user?: SseUser | null;
+          session?: SseSessionInfo | null;
+          socketToken?: string | null;
+        };
+        setUser(data.user ?? null);
+        setSession(data.session ?? null);
+        setSocketToken(data.socketToken ?? null);
+      } catch {
         setUser(null);
         setSession(null);
         setSocketToken(null);
-        return;
+      } finally {
+        setIsLoading(false);
+        inflightRef.current = null;
       }
-      const data = (await res.json()) as {
-        user?: SseUser | null;
-        session?: SseSessionInfo | null;
-        socketToken?: string | null;
-      };
-      setUser(data.user ?? null);
-      setSession(data.session ?? null);
-      setSocketToken(data.socketToken ?? null);
-    } catch {
-      setUser(null);
-      setSession(null);
-      setSocketToken(null);
-    } finally {
-      setIsLoading(false);
-    }
+    })();
+
+    inflightRef.current = promise;
+    return promise;
   }, []);
 
   useEffect(() => {

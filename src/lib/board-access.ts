@@ -288,11 +288,22 @@ export async function ensureBoardMemberByGitHubLogins(
   }
 }
 
+const PUBLIC_PROFILE_CACHE_TTL_MS = 60_000;
+const publicProfileCache = new Map<
+  string,
+  { profile: SsePublicProfile | null; expiresAt: number }
+>();
+
 export async function fetchSsePublicProfile(
   rawUsername: string
 ): Promise<SsePublicProfile | null> {
   const username = normalizeUsername(rawUsername);
   if (!username) return null;
+
+  const cached = publicProfileCache.get(username);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.profile;
+  }
 
   try {
     const origin = getSseAccountsOrigin();
@@ -305,7 +316,16 @@ export async function fetchSsePublicProfile(
         signal: AbortSignal.timeout(5000),
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 404 || res.status === 403 || res.status === 401) {
+        if (publicProfileCache.size > 300) publicProfileCache.clear();
+        publicProfileCache.set(username, {
+          profile: null,
+          expiresAt: Date.now() + 30_000,
+        });
+      }
+      return null;
+    }
     const data = (await res.json()) as {
       profile?: {
         name?: string;
@@ -324,7 +344,7 @@ export async function fetchSsePublicProfile(
     };
     const p = data?.profile;
     if (!p?.username) return null;
-    return {
+    const profile: SsePublicProfile = {
       name: String(p.name || p.username),
       username: String(p.username),
       bio: p.bio ? String(p.bio) : null,
@@ -340,6 +360,12 @@ export async function fetchSsePublicProfile(
             ""
         ) || null,
     };
+    if (publicProfileCache.size > 300) publicProfileCache.clear();
+    publicProfileCache.set(username, {
+      profile,
+      expiresAt: Date.now() + PUBLIC_PROFILE_CACHE_TTL_MS,
+    });
+    return profile;
   } catch {
     return null;
   }

@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json(
       { user: null, session: null, socketToken: null },
-      { status: 200, headers: { "Cache-Control": "no-store" } }
+      { status: 200, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 
@@ -19,6 +19,6 @@ export async function GET(req: NextRequest) {
       session: session.session,
       socketToken: createSocketAuthToken(session.user),
     },
-    { status: 200, headers: { "Cache-Control": "no-store" } }
+    { status: 200, headers: { "Cache-Control": "private, no-store" } }
   );
 }
