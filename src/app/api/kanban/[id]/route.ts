@@ -1,6 +1,7 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { resolveBoardAccess } from "@/lib/board-access";
+import { summarizeColumnsTasks } from "@/lib/task-stats";
 import {
   parseGitHubRepoUrl,
   resolveGitHubRepoForUser,
@@ -72,6 +73,13 @@ export async function GET(
                 title: true,
                 position: true,
                 _count: { select: { tasks: true } },
+                tasks: {
+                  select: {
+                    completed: true,
+                    githubState: true,
+                    githubPrMerged: true,
+                  },
+                },
               },
             },
           },
@@ -83,8 +91,47 @@ export async function GET(
       return NextResponse.json({ message: "Board not found" }, { status: 404 });
     }
 
+    let boardTotalTasks = 0;
+    let boardCompletedTasks = 0;
+    let boardIncompleteTasks = 0;
+    let boardTotalColumns = 0;
+
+    const enrichedTopics = board.topic.map((t) => {
+      const stats = summarizeColumnsTasks(t.columns, t.githubLink?.doneColumnId);
+      boardTotalTasks += stats.totalTasks;
+      boardCompletedTasks += stats.completedTasks;
+      boardIncompleteTasks += stats.incompleteTasks;
+      boardTotalColumns += t._count.columns;
+
+      return {
+        ...t,
+        columns: t.columns.map((c) => ({
+          id: c.id,
+          title: c.title,
+          position: c.position,
+          _count: c._count,
+        })),
+        taskCount: stats.totalTasks,
+        completedTaskCount: stats.completedTasks,
+        incompleteTaskCount: stats.incompleteTasks,
+        completionPercent: stats.completionPercent,
+      };
+    });
+
     return NextResponse.json({
       ...board,
+      topic: enrichedTopics,
+      stats: {
+        totalTopics: enrichedTopics.length,
+        totalColumns: boardTotalColumns,
+        totalTasks: boardTotalTasks,
+        completedTasks: boardCompletedTasks,
+        incompleteTasks: boardIncompleteTasks,
+        completionPercent:
+          boardTotalTasks > 0
+            ? Math.round((boardCompletedTasks / boardTotalTasks) * 100)
+            : 0,
+      },
       access: {
         isOwner: access.isOwner,
         isInvited: access.isInvited,

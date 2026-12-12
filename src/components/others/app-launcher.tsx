@@ -9,6 +9,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface LauncherAppItem {
   id: string;
@@ -190,11 +191,13 @@ export function AppLauncher({ className = "" }: { className?: string }) {
         aria-label="Open SSE App Launcher"
         aria-expanded={open}
         title="SSE Apps"
-        className={`inline-flex h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border transition sm:h-9 sm:w-9 ${
+        className={cn(
+          "inline-flex h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border transition sm:h-9 sm:w-9",
           open
             ? "border-[#00a76f] bg-[#00a76f]/10 text-[#007867] ring-2 ring-[#00a76f]/20"
-            : "border-slate-400/35 bg-white text-[#1c252e] hover:border-[#00a76f]/60 hover:bg-[#f4f6f8] hover:text-[#007867]"
-        } ${className}`}
+            : "border-slate-400/35 bg-white text-[#1c252e] hover:border-[#00a76f]/60 hover:bg-[#f4f6f8] hover:text-[#007867]",
+          className
+        )}
       >
         <LayoutGrid className="h-4 w-4" />
       </button>

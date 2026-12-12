@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getServerSession } from "@/lib/auth";
 import { canEditColumn } from "@/lib/board-access";
+import { isDoneColumnTitle } from "@/lib/task-stats";
 import { pushTaskChangeToGitHub } from "@/lib/github-app";
 import type { IKanbanColumn } from "@/types";
 import { Prisma } from "@prisma/client";
@@ -79,11 +80,19 @@ export async function POST(req: NextRequest) {
   const columnIds = columns.map((c) => c.id);
   const allTaskIds = columns.flatMap((c) => c.taskIds);
 
-  // Fetch current positions once in parallel so we only update changed rows
   const [existingCols, existingTasks] = await Promise.all([
     db.column.findMany({
       where: { id: { in: columnIds } },
-      select: { id: true, position: true },
+      select: {
+        id: true,
+        title: true,
+        position: true,
+        topic: {
+          select: {
+            githubLink: { select: { doneColumnId: true } },
+          },
+        },
+      },
     }),
     allTaskIds.length > 0
       ? db.task.findMany({
@@ -92,6 +101,7 @@ export async function POST(req: NextRequest) {
             id: true,
             columnId: true,
             position: true,
+            completed: true,
             githubIssueNumber: true,
           },
         })
@@ -99,10 +109,21 @@ export async function POST(req: NextRequest) {
   ]);
 
   const colPosMap = new Map(existingCols.map((c) => [c.id, c.position]));
+  const doneColId = existingCols[0]?.topic?.githubLink?.doneColumnId || null;
+  const doneColSet = new Set(
+    existingCols
+      .filter((c) => (doneColId && c.id === doneColId) || isDoneColumnTitle(c.title))
+      .map((c) => c.id)
+  );
   const taskMap = new Map(existingTasks.map((t) => [t.id, t]));
 
   const colChanges: Array<{ id: string; position: number }> = [];
-  const taskChanges: Array<{ id: string; columnId: string; position: number }> = [];
+  const taskChanges: Array<{
+    id: string;
+    columnId: string;
+    position: number;
+    completed?: boolean;
+  }> = [];
   const movedGitHubTasks: Array<{ taskId: string; targetColumnId: string }> = [];
 
   for (let colIdx = 0; colIdx < columns.length; colIdx++) {
@@ -111,11 +132,32 @@ export async function POST(req: NextRequest) {
       colChanges.push({ id: col.id, position: colIdx });
     }
 
+    const targetIsDone = doneColSet.has(col.id);
     for (let taskIdx = 0; taskIdx < col.taskIds.length; taskIdx++) {
       const taskId = col.taskIds[taskIdx];
       const prev = taskMap.get(taskId);
-      if (!prev || prev.columnId !== col.id || prev.position !== taskIdx) {
-        taskChanges.push({ id: taskId, columnId: col.id, position: taskIdx });
+      const changedCol = Boolean(prev && prev.columnId !== col.id);
+      const prevWasDone = prev ? doneColSet.has(prev.columnId) : false;
+
+      let nextCompleted: boolean | undefined;
+      if (changedCol && targetIsDone && !prev?.completed) {
+        nextCompleted = true;
+      } else if (changedCol && prevWasDone && !targetIsDone && prev?.completed) {
+        nextCompleted = false;
+      }
+
+      if (
+        !prev ||
+        prev.columnId !== col.id ||
+        prev.position !== taskIdx ||
+        nextCompleted !== undefined
+      ) {
+        taskChanges.push({
+          id: taskId,
+          columnId: col.id,
+          position: taskIdx,
+          ...(nextCompleted !== undefined ? { completed: nextCompleted } : {}),
+        });
       }
       if (prev?.githubIssueNumber && prev.columnId !== col.id) {
         movedGitHubTasks.push({ taskId, targetColumnId: col.id });
@@ -146,7 +188,11 @@ export async function POST(req: NextRequest) {
           ...taskChanges.map((t) =>
             db.task.update({
               where: { id: t.id },
-              data: { columnId: t.columnId, position: t.position },
+              data: {
+                columnId: t.columnId,
+                position: t.position,
+                ...(t.completed !== undefined ? { completed: t.completed } : {}),
+              },
             })
           ),
         ]);

@@ -18,18 +18,28 @@ interface ColumnsProps {
   fixed: boolean;
   canEdit?: boolean;
   column: IKanbanColumn;
+  allColumns?: IKanbanColumn[];
   index: number;
+  mobileHidden?: boolean;
   isAddingTask: boolean;
   onOpenAdd: () => void;
   onCloseAdd: () => void;
+  onMoveTaskToColumn?: (
+    taskId: string,
+    sourceColumnId: string,
+    targetColumnId: string
+  ) => void;
 }
 
 export default function Columns({
   column,
+  allColumns,
   canEdit = true,
+  mobileHidden = false,
   isAddingTask,
   onOpenAdd,
   onCloseAdd,
+  onMoveTaskToColumn,
   ...props
 }: ColumnsProps) {
   const [valueAddTask, setValueAddTask] = useState("");
@@ -120,7 +130,9 @@ export default function Columns({
       {(provided) => (
         <li
           key={column.id}
-          className="minimal__kanban__column__wrapper css-1bsscdj"
+          className={`minimal__kanban__column__wrapper css-1bsscdj ${
+            mobileHidden ? "kanban-mobile-col-hidden" : ""
+          }`}
           ref={provided.innerRef}
           {...provided.draggableProps}
         >
@@ -300,7 +312,15 @@ export default function Columns({
                   data-auto-scrollable="true"
                 >
                   {column.tasks.map((task, index) => (
-                    <Task key={task.id} index={index} task={task} canEdit={canEdit} />
+                    <Task
+                      key={task.id}
+                      index={index}
+                      task={task}
+                      canEdit={canEdit}
+                      columnTitle={column.title}
+                      allColumns={allColumns}
+                      onMoveTaskToColumn={onMoveTaskToColumn}
+                    />
                   ))}
                   {columnProvided.placeholder}
                 </ul>

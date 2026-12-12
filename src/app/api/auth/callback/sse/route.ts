@@ -7,6 +7,7 @@ import {
   createSessionCookieValue,
   getAppOrigin,
   getOAuthConfig,
+  getServerSession,
   isSecureCookie,
   readOAuthStateCookieValue,
   sanitizeReturnTo,
@@ -15,6 +16,66 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+interface CompletedOAuthCallback {
+  cookieValue: string;
+  maxAge: number;
+  returnTo: string;
+  expiresAt: number;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var _sseKanbanOAuthCompleted:
+    | Map<string, CompletedOAuthCallback>
+    | undefined;
+  // eslint-disable-next-line no-var
+  var _sseKanbanOAuthInflight:
+    | Map<string, Promise<CompletedOAuthCallback | null>>
+    | undefined;
+}
+
+function getCompletedOAuthMap() {
+  if (!globalThis._sseKanbanOAuthCompleted) {
+    globalThis._sseKanbanOAuthCompleted = new Map();
+  }
+  const now = Date.now();
+  for (const [k, v] of globalThis._sseKanbanOAuthCompleted.entries()) {
+    if (v.expiresAt <= now) globalThis._sseKanbanOAuthCompleted.delete(k);
+  }
+  return globalThis._sseKanbanOAuthCompleted;
+}
+
+function getInflightOAuthMap() {
+  if (!globalThis._sseKanbanOAuthInflight) {
+    globalThis._sseKanbanOAuthInflight = new Map();
+  }
+  return globalThis._sseKanbanOAuthInflight;
+}
+
+function buildSuccessRedirect(
+  req: NextRequest,
+  done: CompletedOAuthCallback
+): NextResponse {
+  const destination = new URL(
+    sanitizeReturnTo(done.returnTo),
+    getAppOrigin(req)
+  );
+  const res = NextResponse.redirect(destination.toString());
+  res.headers.set(
+    "Cache-Control",
+    "private, no-store, no-cache, must-revalidate, max-age=0"
+  );
+  res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
+  res.cookies.set(SESSION_COOKIE_NAME, done.cookieValue, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isSecureCookie(req),
+    path: "/",
+    maxAge: done.maxAge,
+  });
+  return res;
+}
 
 interface TokenExchangeAttempt {
   ok: boolean;
@@ -97,7 +158,17 @@ function redirectWithError(req: NextRequest, code: string) {
 
 export async function GET(req: NextRequest) {
   const oauthError = req.nextUrl.searchParams.get("error");
-  if (oauthError) return redirectWithError(req, oauthError);
+  if (oauthError) {
+    const alreadySignedIn = await getServerSession(req);
+    if (alreadySignedIn?.user) {
+      const home = new URL("/", getAppOrigin(req));
+      const res = NextResponse.redirect(home.toString());
+      res.headers.set("Cache-Control", "private, no-store");
+      res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
+      return res;
+    }
+    return redirectWithError(req, oauthError);
+  }
 
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
@@ -105,7 +176,34 @@ export async function GET(req: NextRequest) {
     req.cookies.get(OAUTH_STATE_COOKIE_NAME)?.value
   );
 
+  // Deduplicate rapid duplicate/prefetch callback hits with the same single-use OAuth code
+  if (code) {
+    const completedMap = getCompletedOAuthMap();
+    const cached = completedMap.get(code);
+    if (cached && cached.expiresAt > Date.now()) {
+      return buildSuccessRedirect(req, cached);
+    }
+    const inflight = getInflightOAuthMap().get(code);
+    if (inflight) {
+      const shared = await inflight;
+      if (shared) {
+        return buildSuccessRedirect(req, shared);
+      }
+    }
+  }
+
   if (!code || !state || !savedState || savedState.state !== state) {
+    const existingSession = await getServerSession(req);
+    if (existingSession?.user) {
+      const dest = new URL(
+        sanitizeReturnTo(savedState?.returnTo),
+        getAppOrigin(req)
+      );
+      const res = NextResponse.redirect(dest.toString());
+      res.headers.set("Cache-Control", "private, no-store");
+      res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
+      return res;
+    }
     return redirectWithError(req, "invalid_state");
   }
 
@@ -113,6 +211,16 @@ export async function GET(req: NextRequest) {
   if (!cfg.clientId) return redirectWithError(req, "missing_client_id");
 
   const redirectUri = savedState.redirectUri || cfg.redirectUri;
+
+  let resolveInflight: ((val: CompletedOAuthCallback | null) => void) | null =
+    null;
+  const inflightMap = getInflightOAuthMap();
+  const inflightPromise = new Promise<CompletedOAuthCallback | null>(
+    (resolve) => {
+      resolveInflight = resolve;
+    }
+  );
+  inflightMap.set(code, inflightPromise);
 
   try {
     // RFC 6749 §2.3 / OAuth 2.1: use strictly ONE client authentication method.
@@ -153,6 +261,19 @@ export async function GET(req: NextRequest) {
       const errDesc =
         attempt.data?.error_description || attempt.data?.message || "";
       const detail = errDesc ? `${errCode}: ${errDesc}` : errCode;
+
+      const existingSession = await getServerSession(req);
+      if (existingSession?.user) {
+        const dest = new URL(
+          sanitizeReturnTo(savedState.returnTo),
+          getAppOrigin(req)
+        );
+        const res = NextResponse.redirect(dest.toString());
+        res.headers.set("Cache-Control", "private, no-store");
+        res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
+        return res;
+      }
+
       console.error("SSE OAuth token exchange failed:", {
         status: attempt.status,
         detail,
@@ -355,23 +476,33 @@ export async function GET(req: NextRequest) {
       expiresIn: tokenData.expires_in,
     });
 
-    const destination = new URL(
-      sanitizeReturnTo(savedState.returnTo),
-      getAppOrigin(req)
-    );
-    const res = NextResponse.redirect(destination.toString());
-    res.headers.set("Cache-Control", "private, no-store");
-    res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
-    res.cookies.set(SESSION_COOKIE_NAME, sessionCookie.value, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isSecureCookie(req),
-      path: "/",
+    const completedPayload: CompletedOAuthCallback = {
+      cookieValue: sessionCookie.value,
       maxAge: sessionCookie.maxAge,
-    });
-    return res;
+      returnTo: savedState.returnTo,
+      expiresAt: Date.now() + 90_000,
+    };
+    getCompletedOAuthMap().set(code, completedPayload);
+    resolveInflight?.(completedPayload);
+    resolveInflight = null;
+
+    return buildSuccessRedirect(req, completedPayload);
   } catch (err) {
     console.error("SSE Accounts SSO callback error:", err);
+    const existingSession = await getServerSession(req);
+    if (existingSession?.user) {
+      const dest = new URL(
+        sanitizeReturnTo(savedState.returnTo),
+        getAppOrigin(req)
+      );
+      const res = NextResponse.redirect(dest.toString());
+      res.headers.set("Cache-Control", "private, no-store");
+      res.cookies.delete(OAUTH_STATE_COOKIE_NAME);
+      return res;
+    }
     return redirectWithError(req, "callback_error");
+  } finally {
+    resolveInflight?.(null);
+    inflightMap.delete(code);
   }
 }

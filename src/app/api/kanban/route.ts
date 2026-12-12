@@ -1,6 +1,7 @@
 import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { normalizeUsername } from "@/lib/board-access";
+import { summarizeColumnsTasks } from "@/lib/task-stats";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -85,10 +86,21 @@ export async function GET(req: NextRequest) {
           id: true,
           name: true,
           status: true,
+          githubLink: {
+            select: { doneColumnId: true },
+          },
           _count: { select: { columns: true } },
           columns: {
             select: {
-              _count: { select: { tasks: true } },
+              id: true,
+              title: true,
+              tasks: {
+                select: {
+                  completed: true,
+                  githubState: true,
+                  githubPrMerged: true,
+                },
+              },
             },
           },
         },
@@ -100,10 +112,15 @@ export async function GET(req: NextRequest) {
   const response = boards.map((board) => {
     const firstTopic = board.topic[0] || null;
     const columnCount = board.topic.reduce((acc, t) => acc + t._count.columns, 0);
-    const taskCount = board.topic.reduce(
-      (acc, t) => acc + t.columns.reduce((cAcc, col) => cAcc + col._count.tasks, 0),
-      0
-    );
+    let taskCount = 0;
+    let completedTaskCount = 0;
+    let incompleteTaskCount = 0;
+    for (const t of board.topic) {
+      const stats = summarizeColumnsTasks(t.columns, t.githubLink?.doneColumnId);
+      taskCount += stats.totalTasks;
+      completedTaskCount += stats.completedTasks;
+      incompleteTaskCount += stats.incompleteTasks;
+    }
 
     const isOwner = board.userId === userId;
     const isInvited = !isOwner;
@@ -128,6 +145,8 @@ export async function GET(req: NextRequest) {
       topicCount: board.topic.length,
       columnCount,
       taskCount,
+      completedTaskCount,
+      incompleteTaskCount,
       defaultTopicId: firstTopic?.id ?? null,
       createdAt: board.createdAt,
       updatedAt: board.updatedAt,
