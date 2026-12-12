@@ -1,20 +1,87 @@
 import { Draggable } from "@hello-pangea/dnd";
-import { BellOff, GitMerge, GitPullRequest, Lock } from "lucide-react";
-import type { IKanbanLinkedPr, IKanbanTask } from "@/types";
+import {
+  ArrowRightLeft,
+  BellOff,
+  CheckCircle2,
+  Circle,
+  GitMerge,
+  GitPullRequest,
+  Lock,
+} from "lucide-react";
+import { toast } from "sonner";
+import type { IKanbanColumn, IKanbanLinkedPr, IKanbanTask } from "@/types";
+import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDispatch, useSelector } from "@/store";
-import { setCurrentTask } from "@/store/slice/kanban";
+import { setCurrentTask, updateTask } from "@/store/slice/kanban";
+import { isTaskCompleted } from "@/lib/task-stats";
 import { TaskAssignees, TaskPriority, TaskStats } from "./components";
 
 interface TaskProps {
   task: IKanbanTask;
   index: number;
   canEdit?: boolean;
+  columnTitle?: string;
+  allColumns?: IKanbanColumn[];
+  onMoveTaskToColumn?: (
+    taskId: string,
+    sourceColumnId: string,
+    targetColumnId: string
+  ) => void;
 }
 
 export default function Task(props: TaskProps) {
   const dispatch = useDispatch();
-  const { currentTask } = useSelector((state) => state.kanban);
+  const { openSelect } = useGlobalSelect();
+  const { currentTask, githubLink } = useSelector((state) => state.kanban);
   const isDetailOpen = currentTask && currentTask.id === props.task.id;
+  const completed = isTaskCompleted(props.task, {
+    columnId: props.task.columnId,
+    columnTitle: props.columnTitle,
+    doneColumnId: githubLink?.doneColumnId,
+  });
+  const canQuickMove = Boolean(
+    props.canEdit !== false &&
+      props.onMoveTaskToColumn &&
+      props.allColumns &&
+      props.allColumns.length > 1
+  );
+
+  const handleToggleCompleted = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (props.canEdit === false) return;
+    const nextCompleted = !props.task.completed;
+    dispatch(
+      updateTask({
+        taskId: props.task.id,
+        columnId: props.task.columnId,
+        data: { completed: nextCompleted },
+      })
+    );
+    toast.success(nextCompleted ? "Marked task complete" : "Reopened task");
+  };
+
+  const handleOpenMoveMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!canQuickMove || !props.allColumns || !props.onMoveTaskToColumn) return;
+    const targets = props.allColumns.filter((c) => c.id !== props.task.columnId);
+    if (targets.length === 0) return;
+
+    openSelect({
+      trigger: e.currentTarget,
+      options: targets.map((c) => ({
+        id: c.id,
+        label: `Move to ${c.title}`,
+        value: c.id,
+      })),
+      onSelect: (targetColId) => {
+        props.onMoveTaskToColumn?.(
+          props.task.id,
+          props.task.columnId,
+          targetColId
+        );
+      },
+    });
+  };
 
   const isPr = props.task.githubItemType === "pr";
   const linkedPrs: IKanbanLinkedPr[] = Array.isArray(props.task.githubLinkedPrs)
@@ -31,7 +98,8 @@ export default function Task(props: TaskProps) {
     (props.task.assignee?.length || 0) > 0 ||
     (props.task._count?.taskLikes || 0) > 0 ||
     totalSubtasks > 0 ||
-    linkedPrs.length > 0;
+    linkedPrs.length > 0 ||
+    props.canEdit !== false;
 
   const handleTaskClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -209,7 +277,17 @@ export default function Task(props: TaskProps) {
               </div>
             )}
 
-            <span className="MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap css-r9of5j">
+            <span
+              className="MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap css-r9of5j"
+              style={
+                completed
+                  ? {
+                      textDecoration: "line-through",
+                      opacity: 0.72,
+                    }
+                  : undefined
+              }
+            >
               {props.task.name}
             </span>
 
@@ -307,6 +385,49 @@ export default function Task(props: TaskProps) {
                 )}
                 <span className="MuiBox-root css-i9gxme"></span>
                 <TaskAssignees assignees={props.task.assignee} />
+                {props.canEdit !== false && (
+                  <div
+                    className="ml-1.5 inline-flex shrink-0 items-center gap-1"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={handleToggleCompleted}
+                      title={
+                        completed ? "Mark incomplete" : "Mark task complete"
+                      }
+                      aria-label={
+                        completed ? "Mark incomplete" : "Mark task complete"
+                      }
+                      className={`inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-md border transition ${
+                        completed
+                          ? "border-[#00a76f]/40 bg-[#00a76f]/12 text-[#007867]"
+                          : "border-slate-400/25 bg-[#f9fafb] text-[#637381] hover:border-[#00a76f]/50 hover:text-[#007867]"
+                      }`}
+                    >
+                      {completed ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Circle className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    {canQuickMove && (
+                      <button
+                        type="button"
+                        onClick={handleOpenMoveMenu}
+                        title="Move to another column"
+                        aria-label="Move to another column"
+                        className="inline-flex h-6.5 cursor-pointer items-center gap-0.5 rounded-md border border-slate-400/25 bg-[#f9fafb] px-1.5 text-[0.65rem] font-bold text-[#454f5b] transition hover:border-[#00a76f]/50 hover:text-[#007867]"
+                      >
+                        <ArrowRightLeft className="h-3 w-3" />
+                        <span className="md:hidden">Move</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

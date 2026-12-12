@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
+  Circle,
   Columns3,
   FolderKanban,
   GitBranch,
@@ -13,7 +14,6 @@ import {
   Layers,
   Lock,
   LogIn,
-  LogOut,
   MoreVertical,
   Plus,
   Radio,
@@ -31,6 +31,7 @@ import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
 import { AppLauncher } from "@/components/others/app-launcher";
 import { CustomDropdown } from "@/components/others/custom-dropdown";
+import { UserAvatarMenu } from "@/components/others/user-avatar-menu";
 import {
   EditBoardDetailsModal,
   InviteBoardMembersModal,
@@ -50,6 +51,8 @@ interface BoardSummary {
   topicCount: number;
   columnCount: number;
   taskCount: number;
+  completedTaskCount?: number;
+  incompleteTaskCount?: number;
   updatedAt: string;
   url: string;
 }
@@ -58,7 +61,7 @@ export default function HomePage() {
   const router = useRouter();
   const { openSelect } = useGlobalSelect();
   const { openModal: openDeleteModal } = useDeleteModal();
-  const { user, isLoading, signIn, signOut } = getUserSession();
+  const { user, isLoading, signIn } = getUserSession();
 
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [loadingBoards, setLoadingBoards] = useState(false);
@@ -112,9 +115,12 @@ export default function HomePage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    let dirty = false;
     const err = params.get("authError");
     if (err) {
       setAuthError(`SSE Accounts sign-in could not complete (${err}).`);
+      params.delete("authError");
+      dirty = true;
     }
     if (
       params.get("createWithGithub") === "1" ||
@@ -129,12 +135,21 @@ export default function HomePage() {
       params.delete("createWithGithub");
       params.delete("githubConnected");
       params.delete("installationId");
+      dirty = true;
+    }
+    if (dirty) {
       const clean = `${window.location.pathname}${
         params.toString() ? `?${params.toString()}` : ""
       }`;
       window.history.replaceState({}, "", clean);
     }
   }, []);
+
+  useEffect(() => {
+    if (user && authError) {
+      setAuthError(null);
+    }
+  }, [user, authError]);
 
   useEffect(() => {
     if (!user) return;
@@ -376,10 +391,19 @@ export default function HomePage() {
     });
   }, [boards, query, filterType]);
 
-  const totalTasks = useMemo(
-    () => boards.reduce((sum, b) => sum + b.taskCount, 0),
-    [boards]
-  );
+  const taskTotals = useMemo(() => {
+    let total = 0;
+    let completed = 0;
+    let incomplete = 0;
+    for (const b of boards) {
+      total += b.taskCount;
+      const done = b.completedTaskCount ?? 0;
+      const rem = b.incompleteTaskCount ?? Math.max(0, b.taskCount - done);
+      completed += done;
+      incomplete += rem;
+    }
+    return { total, completed, incomplete };
+  }, [boards]);
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_12%_0%,rgba(0,167,111,0.08),transparent_36%),radial-gradient(circle_at_90%_10%,rgba(0,184,217,0.07),transparent_34%),#ffffff] text-[#1c252e]">
@@ -437,33 +461,9 @@ export default function HomePage() {
             </span>
 
             {isLoading ? (
-              <div className="h-8 w-20 animate-pulse rounded-full bg-[#f4f6f8] sm:h-9 sm:w-28" />
+              <div className="h-9 w-9 animate-pulse rounded-full bg-[#f4f6f8]" />
             ) : user ? (
-              <div className="inline-flex max-w-[165px] items-center gap-1.5 rounded-full border border-slate-400/25 bg-[#f4f6f8] py-1 pl-1 pr-1.5 sm:max-w-none sm:gap-2 sm:pl-1.5 sm:pr-2">
-                {user.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={user.image}
-                    alt={user.name}
-                    className="h-6.5 w-6.5 shrink-0 rounded-full object-cover sm:h-7 sm:w-7"
-                  />
-                ) : (
-                  <span className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full bg-[#1c252e] text-[0.68rem] font-extrabold text-white sm:h-7 sm:w-7 sm:text-[0.72rem]">
-                    {user.name.slice(0, 2).toUpperCase()}
-                  </span>
-                )}
-                <span className="max-w-[78px] truncate text-xs font-bold text-[#1c252e] sm:max-w-[140px]">
-                  {user.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  title="Sign out"
-                  className="inline-flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#637381] transition hover:bg-[#ff5630]/15 hover:text-[#b71d18] sm:h-7 sm:w-7"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <UserAvatarMenu />
             ) : (
               <button
                 type="button"
@@ -480,7 +480,7 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-5 pb-16 pt-9">
-        {authError && (
+        {authError && !user && !isLoading && (
           <div className="mb-5 flex items-center justify-between gap-3 rounded-[14px] border border-[#ff5630]/30 bg-[#ff5630]/10 px-4 py-3 text-sm font-semibold text-[#b71d18]">
             <span>{authError}</span>
             <button
@@ -667,11 +667,23 @@ export default function HomePage() {
               </div>
               <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-400/20 bg-white px-5 py-4.5 shadow-[0_8px_20px_-14px_rgba(145,158,171,0.45)]">
                 <span className="text-[0.74rem] font-bold uppercase tracking-wider text-[#637381]">
-                  Active Tasks
+                  Tasks Overview
                 </span>
-                <strong className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-[#1c252e]">
-                  {totalTasks}
-                </strong>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <strong className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-[#1c252e]">
+                    {taskTotals.total}
+                  </strong>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem] font-bold">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#00a76f]/12 px-2 py-0.5 text-[#007867]">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {taskTotals.completed} done
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#ffab00]/16 px-2 py-0.5 text-[#b76e00]">
+                      <Circle className="h-2.5 w-2.5" />
+                      {taskTotals.incomplete} incomplete
+                    </span>
+                  </div>
+                </div>
               </div>
               <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-400/20 bg-white px-5 py-4.5 shadow-[0_8px_20px_-14px_rgba(145,158,171,0.45)]">
                 <span className="text-[0.74rem] font-bold uppercase tracking-wider text-[#637381]">
@@ -795,20 +807,59 @@ export default function HomePage() {
                       {board.description || "Collaborative SSE Kanban workspace."}
                     </p>
 
-                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-slate-400/25 pt-3">
-                      <span className="text-xs font-bold text-[#637381]">
-                        {board.type === "topic"
-                          ? `${board.topicCount} ${board.topicCount === 1 ? "topic" : "topics"}`
-                          : `${board.columnCount} ${board.columnCount === 1 ? "col" : "cols"} · ${board.taskCount} ${board.taskCount === 1 ? "task" : "tasks"}`}
-                      </span>
-                      <Link
-                        href={board.url}
-                        className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f] no-underline transition hover:text-[#007867]"
-                      >
-                        Open Kanban
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
+                    {(() => {
+                      const done = board.completedTaskCount ?? 0;
+                      const incomplete =
+                        board.incompleteTaskCount ??
+                        Math.max(0, board.taskCount - done);
+                      const pct =
+                        board.taskCount > 0
+                          ? Math.round((done / board.taskCount) * 100)
+                          : 0;
+                      return (
+                        <div className="mt-2 space-y-2 border-t border-dashed border-slate-400/25 pt-3">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem] font-bold">
+                            <span className="rounded-md bg-[#f4f6f8] px-2 py-0.5 text-[#637381]">
+                              {board.type === "topic"
+                                ? `${board.topicCount} ${board.topicCount === 1 ? "topic" : "topics"}`
+                                : `${board.columnCount} ${board.columnCount === 1 ? "col" : "cols"}`}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[#00a76f]/12 px-2 py-0.5 text-[#007867]">
+                              <CheckCircle2 className="h-3 w-3" />
+                              {done} done
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[#ffab00]/15 px-2 py-0.5 text-[#b76e00]">
+                              <Circle className="h-2.5 w-2.5" />
+                              {incomplete} incomplete
+                            </span>
+                          </div>
+
+                          {board.taskCount > 0 && (
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-400/20">
+                              <div
+                                className="h-full rounded-full bg-[#00a76f] transition-all"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <span className="text-[0.72rem] font-semibold text-[#637381]">
+                              {board.taskCount}{" "}
+                              {board.taskCount === 1 ? "task" : "tasks"} total
+                              {board.taskCount > 0 ? ` · ${pct}%` : ""}
+                            </span>
+                            <Link
+                              href={board.url}
+                              className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f] no-underline transition hover:text-[#007867]"
+                            >
+                              Open Kanban
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

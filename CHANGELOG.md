@@ -5,6 +5,25 @@ All notable changes to **SSE Kanban Web** and its **Render Socket.IO Backend** a
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-12-12
+
+### Added
+- **Circular User Avatar Dropdown (`src/components/others/user-avatar-menu.tsx`):**
+  - Replaced the wide `[Avatar + Name + Sign Out]` navbar pill on the Home page (`/`)—and added consistent avatar menus on `/kanban/[boardId]`, `/kanban/[boardId]/[topicId]`, and `/u/[username]`—with a compact circular photo button opening a portal dropdown (name, `@username`, email, My Kanban Boards, Public Profile, Manage SSE Account, and Sign out).
+- **Completed & Incomplete Task Counters (`src/lib/task-stats.ts`, `/api/kanban`, `/api/kanban/[id]`, `/api/u/[username]`, `/api/kanban/reorder`):**
+  - Added accurate **Completed** and **Incomplete** task counts plus progress bars on Home board cards, the Home Tasks Overview stat card, Board Details & Topic cards (`/kanban/[boardId]`), Public Profiles (`/u/[username]`), and live Board Headers.
+  - Automatically syncs `task.completed` inside `POST /api/kanban/reorder` whenever a card is moved into or out of a Done column.
+- **Mobile-Friendly Kanban Board Experience (`src/components/kanban/topic/index.tsx`, `column/index.tsx`, `task/index.tsx`, `src/app/globals.css`):**
+  - Added a mobile-only (`< 768px`) column switcher tab bar with **Focus** (single full-width column) vs. **All** (horizontal scroll) toggle and inline `+ Col` creation while leaving desktop and tablet layouts untouched.
+  - Added 2-tap **Quick Complete (`✓`)** and **Quick Move (`⇄`)** actions on editable task cards for effortless mobile updates without touch drag friction, and capped tall cover thumbnails on phones.
+
+### Fixed
+- **False OAuth Login Error Banner (`src/app/api/auth/callback/sse/route.ts`, `src/app/api/auth/login/route.ts`, `src/app/page.tsx`):**
+  - Deduplicated duplicate/prefetch callback hits for the same single-use OAuth `code` and added an existing-session fallback so already authenticated users never see `token_exchange_failed (invalid_grant: invalid code)`.
+  - Stripped `authError` from the URL on load and suppressed stale error banners whenever a valid session is active.
+- **Board Header Layout & Duplicate AppLauncher (`src/components/kanban/topic/header.tsx`, `src/components/others/app-launcher.tsx`):**
+  - Removed the conflicting legacy `.css-15ykzse` unlayered flex rule so the left Back button is never clipped on mobile, and updated `AppLauncher` to merge classes with `cn()` so only one launcher icon renders per viewport.
+
 ## [2.8.0] - 2026-12-11
 
 ### Added

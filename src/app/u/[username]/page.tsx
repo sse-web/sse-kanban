@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  CheckCircle2,
+  Circle,
   Columns3,
   Globe,
   Layers,
@@ -17,6 +19,7 @@ import {
 import { getUserSession } from "@/context/session";
 import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
+import { UserAvatarMenu } from "@/components/others/user-avatar-menu";
 
 interface PublicProfileData {
   name: string;
@@ -36,6 +39,8 @@ interface PublicBoardItem {
   topicCount: number;
   columnCount: number;
   taskCount: number;
+  completedTaskCount?: number;
+  incompleteTaskCount?: number;
   updatedAt: string;
   url: string;
 }
@@ -106,12 +111,7 @@ export default function PublicUserBoardsPage() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-slate-400/35 bg-white px-3.5 py-2 text-xs font-bold text-[#1c252e] hover:bg-[#f4f6f8]"
             />
             {user ? (
-              <Link
-                href="/"
-                className="hidden items-center gap-1.5 rounded-[10px] bg-[#1c252e] px-3.5 py-2 text-xs font-bold text-white no-underline hover:bg-[#00a76f] sm:inline-flex"
-              >
-                My Workspace
-              </Link>
+              <UserAvatarMenu size="sm" />
             ) : (
               <button
                 type="button"
@@ -250,16 +250,33 @@ export default function PublicUserBoardsPage() {
                       {board.description || "Public SSE Kanban roadmap."}
                     </p>
 
-                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-slate-400/25 pt-3">
-                      <span className="text-xs font-bold text-[#637381]">
-                        {board.type === "topic"
-                          ? `${board.topicCount} ${board.topicCount === 1 ? "topic" : "topics"}`
-                          : `${board.columnCount} ${board.columnCount === 1 ? "col" : "cols"} · ${board.taskCount} ${board.taskCount === 1 ? "task" : "tasks"}`}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f]">
-                        View Board
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
+                    <div className="mt-2 space-y-2 border-t border-dashed border-slate-400/25 pt-3">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem] font-bold">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#00a76f]/12 px-2 py-0.5 text-[#007867]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {board.completedTaskCount ?? 0} done
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#ffab00]/15 px-2 py-0.5 text-[#b76e00]">
+                          <Circle className="h-2.5 w-2.5" />
+                          {board.incompleteTaskCount ??
+                            Math.max(
+                              0,
+                              board.taskCount - (board.completedTaskCount ?? 0)
+                            )}{" "}
+                          incomplete
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#637381]">
+                          {board.type === "topic"
+                            ? `${board.topicCount} ${board.topicCount === 1 ? "topic" : "topics"}`
+                            : `${board.columnCount} ${board.columnCount === 1 ? "col" : "cols"} · ${board.taskCount} ${board.taskCount === 1 ? "task" : "tasks"}`}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f]">
+                          View Board
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
                     </div>
                   </Link>
                 ))}

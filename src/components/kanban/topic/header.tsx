@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  CheckCircle2,
+  Circle,
   Eye,
   GitBranch,
   GitPullRequest,
@@ -11,12 +13,14 @@ import {
 import { toast } from "sonner";
 import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
+import { UserAvatarMenu } from "@/components/others/user-avatar-menu";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
 import { getUserSession } from "@/context/session";
 import { useDispatch, useSelector } from "@/store";
 import { actions as kanbanActions, setTopic } from "@/store/slice/kanban";
 import { emitKanbanMutation } from "@/lib/socket";
+import { summarizeColumnsTasks } from "@/lib/task-stats";
 import { GitHubIntegrationModal } from "@/components/kanban/others/github-modal";
 import {
   EditBoardDetailsModal,
@@ -52,9 +56,17 @@ export default function BoardHeader(props: BoardHeaderProps) {
   const canManage = Boolean(access?.canManage);
   const resolvedTopicId = props.topicId || currentTopic?.id || "";
 
-  // Smart fallback: 1 level up to /kanban/[boardId] for multi-topic boards, or / for direct boards
   const backFallback =
     access?.boardType === "topic" ? `/kanban/${props.boardId}` : "/";
+
+  const taskStats = useMemo(
+    () =>
+      summarizeColumnsTasks(
+        currentTopic?.columns || [],
+        githubLink?.doneColumnId
+      ),
+    [currentTopic?.columns, githubLink?.doneColumnId]
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -218,16 +230,16 @@ export default function BoardHeader(props: BoardHeaderProps) {
 
   return (
     <>
-      <div className="MuiBox-root css-15ykzse flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
-        {/* Primary Row: Back + Title + (Mobile: Sign in & 3-dots pinned to top-right) */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <header className="mb-3 flex w-full flex-col gap-2 border-b border-slate-400/20 pb-3 md:mb-5 md:flex-row md:items-center md:justify-between md:gap-4 md:border-b-0 md:pb-0 md:pr-6">
+        {/* Primary Row: Back + Title + Right Controls (cleanly padded, zero clipping) */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
           <BackButton
             iconOnly
             fallbackHref={backFallback}
             title="Go back"
           />
 
-          <h4 className="MuiTypography-root MuiTypography-h4 css-3aapiu min-w-0 flex-1 truncate text-[1.1rem] sm:text-[1.35rem]">
+          <h4 className="min-w-0 flex-1 truncate font-[family-name:var(--font-heading)] text-[1.02rem] font-extrabold leading-tight tracking-tight text-[#1c252e] sm:text-[1.28rem]">
             {props.title}
           </h4>
 
@@ -270,6 +282,21 @@ export default function BoardHeader(props: BoardHeaderProps) {
             </div>
           )}
 
+          {/* Desktop-inline Completed / Incomplete Task Stats */}
+          {taskStats.totalTasks > 0 && (
+            <div className="hidden shrink-0 items-center gap-1.5 rounded-full border border-slate-400/20 bg-[#f9fafb] px-2.5 py-1 text-[0.72rem] font-bold lg:inline-flex">
+              <span className="inline-flex items-center gap-1 text-[#007867]">
+                <CheckCircle2 className="h-3 w-3" />
+                {taskStats.completedTasks} done
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="inline-flex items-center gap-1 text-[#b76e00]">
+                <Circle className="h-2.5 w-2.5" />
+                {taskStats.incompleteTasks} left
+              </span>
+            </div>
+          )}
+
           {access && !canEdit && (
             <span className="hidden shrink-0 items-center gap-1 rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-bold text-[#454f5b] md:inline-flex">
               <Eye className="h-3 w-3" />
@@ -277,10 +304,12 @@ export default function BoardHeader(props: BoardHeaderProps) {
             </span>
           )}
 
-          {/* Mobile-only right controls so ⋮ stays anchored top-right */}
+          {/* Mobile-only right controls: Single AppLauncher + Avatar/Sign-in + ⋮ */}
           <div className="flex shrink-0 items-center gap-1.5 md:hidden">
             <AppLauncher />
-            {!user && (
+            {user ? (
+              <UserAvatarMenu size="sm" />
+            ) : (
               <button
                 type="button"
                 onClick={() => signIn()}
@@ -302,108 +331,125 @@ export default function BoardHeader(props: BoardHeaderProps) {
           </div>
         </div>
 
-        {/* Secondary Utility Row on Mobile / Right-side Controls on Desktop */}
-        <div className="flex items-center justify-between gap-2 md:justify-end md:gap-3">
-          {/* Mobile-only GitHub pill & View Only badge on left */}
-          <div className="flex min-w-0 items-center gap-1.5 md:hidden">
-            {githubLink && (
-              <div className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-[0.72rem] font-bold text-[#1c252e]">
-                <a
-                  href={`https://github.com/${githubLink.repoFullName}/issues`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-w-0 items-center gap-1.5 text-inherit no-underline"
-                >
-                  <GitBranch className="h-3 w-3 shrink-0 text-[#00a76f]" />
-                  <span className="max-w-[140px] truncate">
-                    {githubLink.repoFullName}
-                  </span>
-                </a>
-                {githubLink.syncPullRequests && (
-                  <span className="inline-flex items-center rounded-full bg-[#8e33ff]/15 px-1.5 py-0.5 text-[0.62rem] font-extrabold text-[#5119b7]">
-                    PR
-                  </span>
-                )}
-                {canEdit && (
-                  <button
-                    type="button"
-                    disabled={syncingGh}
-                    onClick={() => void handleQuickGitHubSync()}
-                    title="Sync GitHub now"
-                    className="inline-flex cursor-pointer items-center p-0.5 text-[#00a76f]"
+        {/* Mobile Secondary Utility Row (GitHub sync pill + Completed/Incomplete stats) */}
+        {(githubLink || taskStats.totalTasks > 0 || (access && !canEdit)) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {githubLink && (
+                <div className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#1c252e]/8 px-2.5 py-1 text-[0.72rem] font-bold text-[#1c252e]">
+                  <a
+                    href={`https://github.com/${githubLink.repoFullName}/issues`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-w-0 items-center gap-1 text-inherit no-underline"
                   >
-                    <RefreshCw
-                      className={`h-3 w-3 ${syncingGh ? "animate-spin" : ""}`}
-                    />
-                  </button>
-                )}
+                    <GitBranch className="h-3 w-3 shrink-0 text-[#00a76f]" />
+                    <span className="max-w-[125px] truncate">
+                      {githubLink.repoName || githubLink.repoFullName}
+                    </span>
+                  </a>
+                  {githubLink.syncPullRequests && (
+                    <span className="inline-flex items-center rounded-full bg-[#8e33ff]/15 px-1.5 py-0.5 text-[0.6rem] font-extrabold text-[#5119b7]">
+                      PR
+                    </span>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      disabled={syncingGh}
+                      onClick={() => void handleQuickGitHubSync()}
+                      title="Sync GitHub now"
+                      className="inline-flex cursor-pointer items-center p-0.5 text-[#00a76f]"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${syncingGh ? "animate-spin" : ""}`}
+                      />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {access && !canEdit && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-400/15 px-2 py-1 text-[0.68rem] font-bold text-[#454f5b]">
+                  <Eye className="h-3 w-3" />
+                  View Only
+                </span>
+              )}
+            </div>
+
+            {taskStats.totalTasks > 0 && (
+              <div className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-400/20 bg-[#f9fafb] px-2.5 py-1 text-[0.7rem] font-bold">
+                <span className="inline-flex items-center gap-1 text-[#007867]">
+                  <CheckCircle2 className="h-3 w-3" />
+                  {taskStats.completedTasks} done
+                </span>
+                <span className="text-slate-400">·</span>
+                <span className="inline-flex items-center gap-1 text-[#b76e00]">
+                  <Circle className="h-2.5 w-2.5" />
+                  {taskStats.incompleteTasks} left
+                </span>
               </div>
             )}
-
-            {access && !canEdit && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-400/15 px-2 py-1 text-[0.7rem] font-bold text-[#454f5b]">
-                <Eye className="h-3 w-3" />
-                View Only
-              </span>
-            )}
           </div>
+        )}
 
-          {/* Right Controls: Sign in (desktop) + Fixed column toggle + 3-dots (desktop) */}
-          <div className="ml-auto flex shrink-0 items-center gap-2.5">
-            {!user && (
-              <button
-                type="button"
-                onClick={() => signIn()}
-                className="hidden cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#1c252e] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#00a76f] md:inline-flex"
+        {/* Desktop Right Controls (hidden on mobile so nothing duplicates!) */}
+        <div className="hidden shrink-0 items-center gap-2.5 md:flex">
+          <label
+            className="MuiFormControlLabel-root MuiFormControlLabel-labelPlacementStart css-wp78ak"
+            style={{ flexShrink: 0, margin: 0 }}
+          >
+            <span className="MuiSwitch-root MuiSwitch-sizeMedium css-1mm6vgl">
+              <span
+                className={`${
+                  props.fixedColumn
+                    ? "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary Mui-checked PrivateSwitchBase-root css-1gt2von"
+                    : "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary PrivateSwitchBase-root css-1gt2von"
+                }`}
               >
-                <LogIn className="h-3.5 w-3.5" />
-                Sign in
-              </button>
-            )}
-
-            <label
-              className="MuiFormControlLabel-root MuiFormControlLabel-labelPlacementStart css-wp78ak"
-              style={{ flexShrink: 0, margin: 0 }}
-            >
-              <span className="MuiSwitch-root MuiSwitch-sizeMedium css-1mm6vgl">
-                <span
-                  className={`${
-                    props.fixedColumn
-                      ? "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary Mui-checked PrivateSwitchBase-root css-1gt2von"
-                      : "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary PrivateSwitchBase-root css-1gt2von"
-                  }`}
-                >
-                  <input
-                    id="fixed-column-switch"
-                    className="PrivateSwitchBase-input MuiSwitch-input css-j8yymo"
-                    type="checkbox"
-                    checked={props.fixedColumn}
-                    onChange={() => props.setFixedColumn(!props.fixedColumn)}
-                  />
-                  <span className="MuiSwitch-thumb css-1ttu26l"></span>
-                  <span className="MuiTouchRipple-root css-4mb1j7"></span>
-                </span>
-                <span className="MuiSwitch-track css-1rktpvj"></span>
+                <input
+                  id="fixed-column-switch"
+                  className="PrivateSwitchBase-input MuiSwitch-input css-j8yymo"
+                  type="checkbox"
+                  checked={props.fixedColumn}
+                  onChange={() => props.setFixedColumn(!props.fixedColumn)}
+                />
+                <span className="MuiSwitch-thumb css-1ttu26l"></span>
+                <span className="MuiTouchRipple-root css-4mb1j7"></span>
               </span>
-              <span className="MuiTypography-root MuiTypography-body1 MuiFormControlLabel-label css-1o5e1s4 text-xs sm:text-sm">
-                Fixed column
-              </span>
-            </label>
+              <span className="MuiSwitch-track css-1rktpvj"></span>
+            </span>
+            <span className="MuiTypography-root MuiTypography-body1 MuiFormControlLabel-label css-1o5e1s4 text-xs sm:text-sm">
+              Fixed column
+            </span>
+          </label>
 
-            <AppLauncher className="hidden md:inline-flex" />
+          <AppLauncher />
 
+          {user ? (
+            <UserAvatarMenu size="sm" />
+          ) : (
             <button
               type="button"
-              onClick={handleOpenBoardMenu}
-              aria-label="Board options"
-              title="Board options"
-              className="hidden h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-slate-400/30 bg-white text-[#1c252e] transition hover:bg-[#f4f6f8] md:inline-flex"
+              onClick={() => signIn()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#1c252e] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#00a76f]"
             >
-              <MoreVertical className="h-4 w-4" />
+              <LogIn className="h-3.5 w-3.5" />
+              Sign in
             </button>
-          </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenBoardMenu}
+            aria-label="Board options"
+            title="Board options"
+            className="inline-flex h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-slate-400/30 bg-white text-[#1c252e] transition hover:bg-[#f4f6f8]"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
         </div>
-      </div>
+      </header>
 
       {resolvedTopicId && currentTopic && (
         <EditTopicDetailsModal

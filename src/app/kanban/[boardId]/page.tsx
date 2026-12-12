@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowRight,
+  CheckCircle2,
+  Circle,
   Columns3,
   Eye,
   GitBranch,
@@ -21,6 +22,7 @@ import { toast } from "sonner";
 import { getUserSession } from "@/context/session";
 import { AppLauncher } from "@/components/others/app-launcher";
 import { BackButton } from "@/components/others/back-button";
+import { UserAvatarMenu } from "@/components/others/user-avatar-menu";
 import { CustomDropdown } from "@/components/others/custom-dropdown";
 import { useGlobalSelect } from "@/components/others/mui/select";
 import { useDeleteModal } from "@/context/delete-modal";
@@ -38,6 +40,10 @@ interface TopicItem {
   description: string | null;
   status: "open" | "closed";
   githubLink?: IKanbanGitHubLink | null;
+  taskCount?: number;
+  completedTaskCount?: number;
+  incompleteTaskCount?: number;
+  completionPercent?: number;
   _count?: { columns: number };
   columns?: Array<{
     id: string;
@@ -53,6 +59,14 @@ interface BoardDetail {
   description: string;
   visibility: "public" | "private" | "unlisted";
   topic: TopicItem[];
+  stats?: {
+    totalTopics: number;
+    totalColumns: number;
+    totalTasks: number;
+    completedTasks: number;
+    incompleteTasks: number;
+    completionPercent: number;
+  };
   access?: {
     canEdit: boolean;
     canManage: boolean;
@@ -63,7 +77,7 @@ interface BoardDetail {
 export default function BoardTopicsPage() {
   const params = useParams<{ boardId: string }>();
   const router = useRouter();
-  const { signIn } = getUserSession();
+  const { user, signIn } = getUserSession();
   const { openSelect } = useGlobalSelect();
   const { openModal: openDeleteModal } = useDeleteModal();
   const boardId = params?.boardId || "";
@@ -303,6 +317,7 @@ export default function BoardTopicsPage() {
           />
           <div className="flex items-center gap-2">
             <AppLauncher />
+            {user && <UserAvatarMenu size="sm" />}
             {board && !canEdit && (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-bold text-[#454f5b]">
                 <Eye className="h-3.5 w-3.5" />
@@ -393,14 +408,92 @@ export default function BoardTopicsPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-6">
-            <div>
-              <h1 className="font-[family-name:var(--font-heading)] text-[clamp(1.55rem,2.8vw,2.1rem)] font-extrabold text-[#1c252e]">
-                {board.title}
-              </h1>
-              <p className="mt-1.5 text-sm text-[#637381]">
-                {board.description ||
-                  "Select a topic to open its Kanban board."}
-              </p>
+            <div className="space-y-4">
+              <div>
+                <h1 className="font-[family-name:var(--font-heading)] text-[clamp(1.55rem,2.8vw,2.1rem)] font-extrabold text-[#1c252e]">
+                  {board.title}
+                </h1>
+                <p className="mt-1.5 text-sm text-[#637381]">
+                  {board.description ||
+                    "Select a topic to open its Kanban board."}
+                </p>
+              </div>
+
+              {(() => {
+                const totalTasks =
+                  board.stats?.totalTasks ??
+                  board.topic.reduce(
+                    (s, t) =>
+                      s +
+                      (t.taskCount ??
+                        (t.columns || []).reduce(
+                          (a, c) => a + c._count.tasks,
+                          0
+                        )),
+                    0
+                  );
+                const completedTasks =
+                  board.stats?.completedTasks ??
+                  board.topic.reduce(
+                    (s, t) => s + (t.completedTaskCount ?? 0),
+                    0
+                  );
+                const incompleteTasks =
+                  board.stats?.incompleteTasks ??
+                  Math.max(0, totalTasks - completedTasks);
+                const pct =
+                  board.stats?.completionPercent ??
+                  (totalTasks > 0
+                    ? Math.round((completedTasks / totalTasks) * 100)
+                    : 0);
+
+                return (
+                  <div className="rounded-2xl border border-slate-400/20 bg-white p-4 shadow-[0_8px_20px_-14px_rgba(145,158,171,0.4)]">
+                    <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                      <div className="rounded-xl bg-[#f9fafb] px-3 py-2.5">
+                        <div className="text-[0.68rem] font-bold uppercase tracking-wider text-[#637381]">
+                          Total Tasks
+                        </div>
+                        <div className="mt-0.5 font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#1c252e]">
+                          {totalTasks}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-[#00a76f]/10 px-3 py-2.5">
+                        <div className="flex items-center gap-1 text-[0.68rem] font-bold uppercase tracking-wider text-[#007867]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Completed
+                        </div>
+                        <div className="mt-0.5 font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#007867]">
+                          {completedTasks}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-[#ffab00]/14 px-3 py-2.5">
+                        <div className="flex items-center gap-1 text-[0.68rem] font-bold uppercase tracking-wider text-[#b76e00]">
+                          <Circle className="h-2.5 w-2.5" />
+                          Incomplete
+                        </div>
+                        <div className="mt-0.5 font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#b76e00]">
+                          {incompleteTasks}
+                        </div>
+                      </div>
+                    </div>
+
+                    {totalTasks > 0 && (
+                      <div className="mt-3 flex items-center gap-2.5">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-400/20">
+                          <div
+                            className="h-full rounded-full bg-[#00a76f] transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 font-mono text-xs font-extrabold text-[#007867]">
+                          {pct}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {board.topic.length === 0 ? (
@@ -424,10 +517,17 @@ export default function BoardTopicsPage() {
               <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
                 {board.topic.map((t) => {
                   const colCount = t._count?.columns ?? 0;
-                  const taskCount = (t.columns || []).reduce(
-                    (acc, c) => acc + c._count.tasks,
-                    0
-                  );
+                  const taskCount =
+                    t.taskCount ??
+                    (t.columns || []).reduce((acc, c) => acc + c._count.tasks, 0);
+                  const completedCount = t.completedTaskCount ?? 0;
+                  const incompleteCount =
+                    t.incompleteTaskCount ?? Math.max(0, taskCount - completedCount);
+                  const pct =
+                    t.completionPercent ??
+                    (taskCount > 0
+                      ? Math.round((completedCount / taskCount) * 100)
+                      : 0);
                   return (
                     <div
                       key={t.id}
@@ -472,17 +572,43 @@ export default function BoardTopicsPage() {
                       <p className="flex-1 text-xs leading-relaxed text-[#637381]">
                         {t.description || "Kanban topic workspace."}
                       </p>
-                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-slate-400/25 pt-3">
-                        <span className="text-xs font-bold text-[#637381]">
-                          {colCount} cols · {taskCount} tasks
-                        </span>
-                        <Link
-                          href={`/kanban/${board.id}/${t.id}`}
-                          className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f] no-underline hover:text-[#007867]"
-                        >
-                          Open Board
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
+                      <div className="mt-2 space-y-2 border-t border-dashed border-slate-400/25 pt-3">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem] font-bold">
+                          <span className="rounded-md bg-[#f4f6f8] px-2 py-0.5 text-[#637381]">
+                            {colCount} {colCount === 1 ? "col" : "cols"}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#00a76f]/12 px-2 py-0.5 text-[#007867]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {completedCount} completed
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#ffab00]/15 px-2 py-0.5 text-[#b76e00]">
+                            <Circle className="h-2.5 w-2.5" />
+                            {incompleteCount} incomplete
+                          </span>
+                        </div>
+
+                        {taskCount > 0 && (
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-400/20">
+                            <div
+                              className="h-full rounded-full bg-[#00a76f] transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[0.72rem] font-semibold text-[#637381]">
+                            {taskCount} {taskCount === 1 ? "task" : "tasks"}
+                            {taskCount > 0 ? ` · ${pct}%` : ""}
+                          </span>
+                          <Link
+                            href={`/kanban/${board.id}/${t.id}`}
+                            className="inline-flex items-center gap-1 text-xs font-extrabold text-[#00a76f] no-underline hover:text-[#007867]"
+                          >
+                            Open Board
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   );
