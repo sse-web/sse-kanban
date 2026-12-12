@@ -212,8 +212,13 @@ export async function GET(req: NextRequest) {
 
   const redirectUri = savedState.redirectUri || cfg.redirectUri;
 
-  let resolveInflight: ((val: CompletedOAuthCallback | null) => void) | null =
-    null;
+  let resolveInflight: (val: CompletedOAuthCallback | null) => void = () => {};
+  let inflightSettled = false;
+  const settleInflight = (val: CompletedOAuthCallback | null) => {
+    if (inflightSettled) return;
+    inflightSettled = true;
+    resolveInflight(val);
+  };
   const inflightMap = getInflightOAuthMap();
   const inflightPromise = new Promise<CompletedOAuthCallback | null>(
     (resolve) => {
@@ -483,8 +488,7 @@ export async function GET(req: NextRequest) {
       expiresAt: Date.now() + 90_000,
     };
     getCompletedOAuthMap().set(code, completedPayload);
-    resolveInflight?.(completedPayload);
-    resolveInflight = null;
+    settleInflight(completedPayload);
 
     return buildSuccessRedirect(req, completedPayload);
   } catch (err) {
@@ -502,7 +506,7 @@ export async function GET(req: NextRequest) {
     }
     return redirectWithError(req, "callback_error");
   } finally {
-    resolveInflight?.(null);
+    settleInflight(null);
     inflightMap.delete(code);
   }
 }
