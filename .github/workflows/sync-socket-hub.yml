@@ -1,0 +1,23 @@
+name: Sync Global Socket Hub
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "socket-server/**"
+  workflow_dispatch:
+
+jobs:
+  trigger-hub:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger sse-socket.io redeploy on Render
+        env:
+          HOOK_URL: ${{ secrets.RENDER_SOCKET_HUB_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK_URL" ]; then
+            echo "RENDER_SOCKET_HUB_DEPLOY_HOOK secret is not set; skipping."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK_URL"
+          echo "Triggered sse-socket.io sync & redeploy."

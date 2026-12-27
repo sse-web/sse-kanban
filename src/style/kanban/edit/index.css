@@ -1,0 +1,27 @@
+@import "./comments.css";
+@import "./header.css";
+@import "./overview.css";
+@import "./subtask.css";
+
+.css-1vsf5ll {
+  position: fixed;
+  inset: 0px;
+  z-index: var(--zIndex-drawer);
+}
+
+.css-lw0xdp {
+  z-index: -1;
+}
+
+.css-1k1j86a {
+  position: fixed;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  inset: 0px;
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  z-index: -1;
+}

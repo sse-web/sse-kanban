@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: sse-kanban-socket
+    runtime: node
+    plan: free
+    rootDir: socket-server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://sse-kanban.vercel.app
+      - key: SOCKET_AUTH_SECRET
+        sync: false
+      - key: REQUIRE_AUTH
+        value: "false"

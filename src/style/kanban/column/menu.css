@@ -1,0 +1,406 @@
+.css-1po7wmv {
+  position: fixed;
+  z-index: var(--zIndex-modal);
+  inset: 0px;
+}
+
+.css-1k1j86a {
+  position: fixed;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  inset: 0px;
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  z-index: -1;
+}
+
+.css-1ugqazt {
+  color: var(--palette-text-primary);
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  position: absolute;
+  min-width: 16px;
+  min-height: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  outline: 0px;
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEyMCIgdmlld0JveD0iMCAwIDEyMCAxMjAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiBmaWxsPSJ1cmwoI3BhaW50MF9yYWRpYWxfNDQ2NF81NTMzOCkiIGZpbGwtb3BhY2l0eT0iMC4xIi8+CjxkZWZzPgo8cmFkaWFsR3JhZGllbnQgaWQ9InBhaW50MF9yYWRpYWxfNDQ2NF81NTMzOCIgY3g9IjAiIGN5PSIwIiByPSIxIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSgxMjAgMS44MTgxMmUtMDUpIHJvdGF0ZSgtNDUpIHNjYWxlKDEyMy4yNSkiPgo8c3RvcCBzdG9wLWNvbG9yPSIjMDBCOEQ5Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwQjhEOSIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjwvZGVmcz4KPC9zdmc+Cg=="),
+    url("data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEyMCIgdmlld0JveD0iMCAwIDEyMCAxMjAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiBmaWxsPSJ1cmwoI3BhaW50MF9yYWRpYWxfNDQ2NF81NTMzNykiIGZpbGwtb3BhY2l0eT0iMC4xIi8+CjxkZWZzPgo8cmFkaWFsR3JhZGllbnQgaWQ9InBhaW50MF9yYWRpYWxfNDQ2NF81NTMzNyIgY3g9IjAiIGN5PSIwIiByPSIxIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSgwIDEyMCkgcm90YXRlKDEzNSkgc2NhbGUoMTIzLjI1KSI+CjxzdG9wIHN0b3AtY29sb3I9IiNGRjU2MzAiLz4KPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY1NjMwIiBzdG9wLW9wYWNpdHk9IjAiLz4KPC9yYWRpYWxHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K");
+  background-size: 50%, 50%;
+  background-repeat: no-repeat;
+  background-position: right top, left bottom;
+  backdrop-filter: blur(20px);
+  background-color: rgba(var(--palette-background-paperChannel) / 90%);
+  padding: calc(0.5 * var(--mui-spacing));
+  box-shadow: var(--customShadows-dropdown);
+  border-radius: 10px;
+  translate: 8px 2px;
+  overflow: inherit;
+}
+
+.css-1ugqazt .MuiList-root {
+  padding-top: 0px;
+  padding-bottom: 0px;
+}
+
+.css-1ugqazt .MuiList-root {
+  min-width: 140px;
+}
+
+.css-1ugqazt .MuiMenuItem-root {
+  gap: calc(2 * var(--mui-spacing));
+}
+
+.css-1fwzkw7 {
+  width: 14px;
+  height: 14px;
+  position: absolute;
+  border-bottom-left-radius: 3.5px;
+  border-bottom-right-radius: 0px;
+  clip-path: polygon(0% 0%, 100% 100%, 0% 100%);
+  background-color: var(--palette-background-paper);
+  border: solid 1px rgba(var(--palette-grey-500Channel) / 12%);
+  background-repeat: no-repeat;
+  background-size: 42px 42px;
+  background-position: right top;
+  background-image: linear-gradient(
+    45deg,
+    rgba(var(--palette-info-mainChannel) / 8%),
+    rgba(var(--palette-info-mainChannel) / 8%)
+  );
+  top: 0px;
+  rotate: 135deg;
+  translate: 0px -48%;
+  left: 118px;
+}
+
+:where([data-color-scheme="dark"]) .css-1fwzkw7 {
+  border: solid 1px rgba(var(--palette-common-blackChannel) / 12%);
+}
+
+.css-1wduhak {
+  list-style: none;
+  margin: 0px;
+  padding: 8px 0px;
+  position: relative;
+}
+
+.css-pt06ri {
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  outline: 0px;
+  border: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  color: inherit;
+  display: flex;
+  -webkit-box-pack: start;
+  justify-content: flex-start;
+  -webkit-box-align: center;
+  align-items: center;
+  position: relative;
+  text-decoration: none;
+  min-height: 48px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+  padding: calc(0.75 * var(--mui-spacing)) var(--mui-spacing);
+  border-radius: 6px;
+}
+
+.css-pt06ri.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-pt06ri {
+    print-color-adjust: exact;
+  }
+}
+
+.css-pt06ri:hover {
+  text-decoration: none;
+  background-color: var(--palette-action-hover);
+}
+
+@media (hover: none) {
+  .css-pt06ri:hover {
+    background-color: transparent;
+  }
+}
+
+.css-pt06ri.Mui-selected {
+  background-color: rgba(
+    var(--palette-primary-mainChannel) /
+      calc(var(--palette-action-selectedOpacity))
+  );
+}
+
+.css-pt06ri.Mui-selected.Mui-focusVisible {
+  background-color: rgba(
+    var(--palette-primary-mainChannel) /
+      calc(
+        var(--palette-action-selectedOpacity) +
+          var(--palette-action-focusOpacity)
+      )
+  );
+}
+
+.css-pt06ri.Mui-selected:hover {
+  background-color: rgba(
+    var(--palette-primary-mainChannel) /
+      calc(
+        var(--palette-action-selectedOpacity) +
+          var(--palette-action-hoverOpacity)
+      )
+  );
+}
+
+@media (hover: none) {
+  .css-pt06ri.Mui-selected:hover {
+    background-color: rgba(
+      var(--palette-primary-mainChannel) /
+        calc(var(--palette-action-selectedOpacity))
+    );
+  }
+}
+
+.css-pt06ri.Mui-focusVisible {
+  background-color: var(--palette-action-focus);
+}
+
+.css-pt06ri.Mui-disabled {
+  opacity: var(--palette-action-disabledOpacity);
+}
+
+.css-pt06ri + .MuiDivider-root {
+  margin-top: var(--mui-spacing);
+  margin-bottom: var(--mui-spacing);
+}
+
+.css-pt06ri + .MuiDivider-inset {
+  margin-left: 52px;
+}
+
+.css-pt06ri .MuiListItemText-root {
+  margin-top: 0px;
+  margin-bottom: 0px;
+}
+
+.css-pt06ri .MuiListItemText-inset {
+  padding-left: 36px;
+}
+
+.css-pt06ri .MuiListItemIcon-root {
+  min-width: 36px;
+}
+
+@media (min-width: 600px) {
+  .css-pt06ri {
+    min-height: auto;
+  }
+}
+
+.css-pt06ri:not(:last-of-type) {
+  margin-bottom: 4px;
+}
+
+.css-pt06ri.Mui-selected {
+  font-weight: 600;
+  background-color: var(--palette-action-selected);
+}
+
+.css-pt06ri.Mui-selected:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-pt06ri .MuiCheckbox-root {
+  padding: calc(0.5 * var(--mui-spacing));
+  margin-left: calc(-0.5 * var(--mui-spacing));
+  margin-right: calc(0.5 * var(--mui-spacing));
+}
+
+.css-pt06ri.MuiAutocomplete-option[aria-selected="true"] {
+  background-color: var(--palette-action-selected);
+}
+
+.css-pt06ri.MuiAutocomplete-option[aria-selected="true"]:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-pt06ri + .MuiDivider-root {
+  margin: calc(0.5 * var(--mui-spacing)) 0px;
+}
+
+.css-ywfgd6 {
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  outline: 0px;
+  border: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  display: flex;
+  -webkit-box-pack: start;
+  justify-content: flex-start;
+  -webkit-box-align: center;
+  align-items: center;
+  position: relative;
+  text-decoration: none;
+  min-height: 48px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+  padding: calc(0.75 * var(--mui-spacing)) var(--mui-spacing);
+  border-radius: 6px;
+  color: var(--palette-error-main);
+}
+
+.css-ywfgd6.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-ywfgd6 {
+    print-color-adjust: exact;
+  }
+}
+
+.css-ywfgd6:hover {
+  text-decoration: none;
+  background-color: var(--palette-action-hover);
+}
+
+@media (hover: none) {
+  .css-ywfgd6:hover {
+    background-color: transparent;
+  }
+}
+
+.css-ywfgd6.Mui-selected {
+  background-color: rgba(
+    var(--palette-primary-mainChannel) /
+      calc(var(--palette-action-selectedOpacity))
+  );
+}
+
+.css-ywfgd6.Mui-selected.Mui-focusVisible {
+  background-color: rgba(
+    var(--palette-primary-mainChannel) /
+      calc(
+        var(--palette-action-selectedOpacity) +
+          var(--palette-action-focusOpacity)
+      )
+  );
+}
+
+.css-ywfgd6.Mui-selected:hover {
+  background-color: rgba(
+    var(--palette-primary-mainChannel) /
+      calc(
+        var(--palette-action-selectedOpacity) +
+          var(--palette-action-hoverOpacity)
+      )
+  );
+}
+
+@media (hover: none) {
+  .css-ywfgd6.Mui-selected:hover {
+    background-color: rgba(
+      var(--palette-primary-mainChannel) /
+        calc(var(--palette-action-selectedOpacity))
+    );
+  }
+}
+
+.css-ywfgd6.Mui-focusVisible {
+  background-color: var(--palette-action-focus);
+}
+
+.css-ywfgd6.Mui-disabled {
+  opacity: var(--palette-action-disabledOpacity);
+}
+
+.css-ywfgd6 + .MuiDivider-root {
+  margin-top: var(--mui-spacing);
+  margin-bottom: var(--mui-spacing);
+}
+
+.css-ywfgd6 + .MuiDivider-inset {
+  margin-left: 52px;
+}
+
+.css-ywfgd6 .MuiListItemText-root {
+  margin-top: 0px;
+  margin-bottom: 0px;
+}
+
+.css-ywfgd6 .MuiListItemText-inset {
+  padding-left: 36px;
+}
+
+.css-ywfgd6 .MuiListItemIcon-root {
+  min-width: 36px;
+}
+
+@media (min-width: 600px) {
+  .css-ywfgd6 {
+    min-height: auto;
+  }
+}
+
+.css-ywfgd6:not(:last-of-type) {
+  margin-bottom: 4px;
+}
+
+.css-ywfgd6.Mui-selected {
+  font-weight: 600;
+  background-color: var(--palette-action-selected);
+}
+
+.css-ywfgd6.Mui-selected:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-ywfgd6 .MuiCheckbox-root {
+  padding: calc(0.5 * var(--mui-spacing));
+  margin-left: calc(-0.5 * var(--mui-spacing));
+  margin-right: calc(0.5 * var(--mui-spacing));
+}
+
+.css-ywfgd6.MuiAutocomplete-option[aria-selected="true"] {
+  background-color: var(--palette-action-selected);
+}
+
+.css-ywfgd6.MuiAutocomplete-option[aria-selected="true"]:hover {
+  background-color: var(--palette-action-hover);
+}
+
+.css-ywfgd6 + .MuiDivider-root {
+  margin: calc(0.5 * var(--mui-spacing)) 0px;
+}
+
+.css-1po7wmv {
+  position: fixed;
+  z-index: var(--zIndex-modal);
+  inset: 0px;
+}

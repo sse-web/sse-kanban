@@ -1,0 +1,310 @@
+.css-v0qyiu {
+  gap: calc(3 * var(--mui-spacing));
+  display: flex;
+  flex-direction: column;
+}
+
+.css-1w39m9o {
+  gap: calc(2 * var(--mui-spacing));
+  display: flex;
+}
+
+.css-psasbh {
+  position: relative;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  line-height: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  user-select: none;
+  container-type: inline-size;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.css-45do71 {
+  width: 100%;
+  height: 100%;
+  text-align: center;
+  object-fit: cover;
+  color: transparent;
+  text-indent: 10000px;
+}
+
+.css-nyozy6 {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.css-1lekzkb {
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: justify;
+  justify-content: space-between;
+}
+
+.css-1u5vrqq {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+}
+
+.css-y6ft5t {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--palette-text-disabled);
+}
+
+.css-1xg7yei {
+  margin: 0px;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.57143;
+}
+
+.css-wyqj0a {
+  max-width: 100%;
+  overflow: hidden;
+  position: relative;
+  display: inline-block;
+  vertical-align: bottom;
+  aspect-ratio: var(--aspect-ratio);
+  border-radius: calc(1.5 * var(--shape-borderRadius));
+  cursor: pointer;
+  transition: opacity 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.css-wyqj0a .minimal__image__img {
+  transition: opacity 150ms, filter 300ms;
+  filter: blur(12px);
+  opacity: 0;
+}
+
+.css-wyqj0a.--loaded .minimal__image__img {
+  filter: blur(0px);
+  opacity: 1;
+}
+
+.css-wyqj0a:hover {
+  opacity: 0.8;
+}
+
+.css-1wiuq18 {
+  top: 0px;
+  left: 0px;
+  width: 100%;
+  height: 100%;
+  display: inherit;
+  aspect-ratio: inherit;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+/* Comment Box CSS */
+.css-16rw7qm {
+  padding-top: calc(3 * var(--mui-spacing));
+  padding-bottom: calc(3 * var(--mui-spacing));
+  gap: calc(2 * var(--mui-spacing));
+  padding-left: calc(2.5 * var(--mui-spacing));
+  padding-right: calc(2.5 * var(--mui-spacing));
+  display: flex;
+}
+
+.css-23e15o {
+  color: var(--palette-text-primary);
+  transition: box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 8px;
+  background-image: none;
+  border-color: var(--palette-shared-paperOutlined);
+  padding: var(--mui-spacing);
+  -webkit-box-flex: 1;
+  flex-grow: 1;
+  background-color: transparent;
+}
+
+.css-1v3y9pb {
+  font-style: inherit;
+  font-variant: inherit;
+  font-weight: inherit;
+  font-stretch: inherit;
+  font-family: inherit;
+  font-optical-sizing: inherit;
+  font-size-adjust: inherit;
+  font-kerning: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  font-language-override: inherit;
+  letter-spacing: inherit;
+  color: currentcolor;
+  border: 0px;
+  box-sizing: content-box;
+  background: none;
+  margin: 0px;
+  -webkit-tap-highlight-color: transparent;
+  display: block;
+  min-width: 0px;
+  width: 100%;
+  animation-name: mui-auto-fill-cancel;
+  animation-duration: 10ms;
+  resize: none;
+  font-size: 0.9375rem;
+  height: 24px;
+  line-height: 24px;
+  padding: 0px;
+}
+
+.css-1v3y9pb::-webkit-input-placeholder {
+  color: currentcolor;
+  opacity: var(--opacity-inputPlaceholder);
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.css-1v3y9pb:focus {
+  outline: 0px;
+}
+
+.css-1v3y9pb:invalid {
+  box-shadow: none;
+}
+
+.css-1v3y9pb::-webkit-search-decoration {
+  appearance: none;
+}
+
+label[data-shrink="false"]
+  + .MuiInputBase-formControl
+  .css-1v3y9pb::-webkit-input-placeholder {
+  opacity: 0 !important;
+}
+
+label[data-shrink="false"]
+  + .MuiInputBase-formControl
+  .css-1v3y9pb:focus::-webkit-input-placeholder {
+  opacity: var(--opacity-inputPlaceholder);
+}
+
+.css-1v3y9pb.Mui-disabled {
+  opacity: 1;
+  -webkit-text-fill-color: var(--palette-text-disabled);
+}
+
+.css-1v3y9pb:-webkit-autofill {
+  animation-duration: 5000s;
+  animation-name: mui-auto-fill;
+}
+
+@media (max-width: 599.95px) {
+  .css-1v3y9pb {
+    font-size: 1rem;
+    height: 24px;
+    line-height: 24px;
+  }
+}
+
+.css-1v3y9pb:focus {
+  border-radius: inherit;
+}
+
+.css-1v3y9pb::-webkit-input-placeholder {
+  color: var(--palette-text-disabled);
+}
+
+.css-70qvj9 {
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+}
+
+.css-1l0r181 {
+  -webkit-box-flex: 1;
+  flex-grow: 1;
+  display: flex;
+}
+
+.css-2qx3kq {
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
+  outline: 0px;
+  border: 0px;
+  margin: 0px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  appearance: none;
+  text-decoration: none;
+  font-family: "Public Sans Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
+  text-align: center;
+  flex: 0 0 auto;
+  font-size: 1.5rem;
+  padding: 8px;
+  border-radius: 50%;
+  color: var(--palette-action-active);
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --IconButton-hoverBg: rgba(
+    var(--palette-action-activeChannel) /
+      calc(var(--palette-action-hoverOpacity))
+  );
+}
+
+.css-2qx3kq.Mui-disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+@media print {
+  .css-2qx3kq {
+    print-color-adjust: exact;
+  }
+}
+
+.css-2qx3kq:hover {
+  background-color: var(--IconButton-hoverBg);
+}
+
+@media (hover: none) {
+  .css-2qx3kq:hover {
+    background-color: transparent;
+  }
+}
+
+.css-2qx3kq.Mui-disabled {
+  background-color: transparent;
+  color: var(--palette-action-disabled);
+}
+
+.css-2qx3kq.MuiIconButton-loading {
+  color: transparent;
+}
