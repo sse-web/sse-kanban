@@ -19,7 +19,10 @@ let currentAuthKey = "";
 let activeTopicId: string | null = null;
 
 export function getSocketUrl(): string {
-  return (process.env.NEXT_PUBLIC_SOCKET_URL || "").trim().replace(/\/+$/, "");
+  const base = (process.env.NEXT_PUBLIC_SOCKET_URL || "").trim().replace(/\/+$/, "");
+  if (!base) return "";
+  // Automatically target the /kanban namespace on the global sse-socket.io hub
+  return base.endsWith("/kanban") ? base : `${base}/kanban`;
 }
 
 export function setActiveSocketTopic(topicId: string | null) {
